@@ -1,0 +1,40 @@
+name: voitity-mysalmo-local
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mysalmo
+      POSTGRES_USER: mysalmo
+      POSTGRES_PASSWORD: mysalmo_local_only
+    volumes:
+      - mysalmo-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mysalmo -d mysalmo"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:${MYSALMO_API_PORT:-8014}:8000"
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "false"
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_URL: http://localhost:8014
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: mysalmo
+      DB_USERNAME: mysalmo
+      DB_PASSWORD: mysalmo_local_only
+      CACHE_STORE: file
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh", "-c", "php artisan migrate --path=database/migrations/2026_12_16_000001_create_mysalmo_schema.php --force && exec supervisord -c /etc/supervisor/supervisord-api.conf"]
+volumes:
+  mysalmo-data:
