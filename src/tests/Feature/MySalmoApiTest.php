@@ -42,6 +42,9 @@ final class MySalmoApiTest extends TestCase
         $this->withCredentials();
         $this->getJson(self::BASE.'/favorites')->assertUnauthorized();
         $this->putJson(self::BASE.'/favorites/23', [], ['Origin' => 'https://other.example'])->assertForbidden();
+        foreach (range(1, 21) as $_) {
+            $this->getJson(self::BASE.'/daily')->assertOk();
+        }
         $first = $this->register('first@example.test');
         $second = $this->register('second@example.test');
 
