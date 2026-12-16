@@ -1,0 +1,222 @@
+{
+  "info": {
+    "name": "MySalmo API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8014"
+    }
+  ],
+  "item": [
+    {
+      "name": "Versículo del día",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/mysalmo/daily?lang=es",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Versículo aleatorio",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/mysalmo/random?lang=es",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Buscar y paginar",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/mysalmo/psalms?lang=es&q=23%3A4&per_page=20",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Salmo completo",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/mysalmo/psalms/23?lang=es",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Registro",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/api/v1/mysalmo/auth/register",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Lector de prueba\",\n  \"email\": \"lector@example.test\",\n  \"password\": \"replace-for-local-test\",\n  \"phone\": \"+573005551010\",\n  \"country\": \"CO\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Entrar",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/api/v1/mysalmo/auth/login",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"lector@example.test\",\n  \"password\": \"replace-for-local-test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Mi cuenta",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/mysalmo/auth/me",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Favoritos",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/mysalmo/favorites",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Guardar salmo",
+      "request": {
+        "method": "PUT",
+        "url": "{{base_url}}/api/v1/mysalmo/favorites/23",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Quitar salmo",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/api/v1/mysalmo/favorites/23",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Salir",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/api/v1/mysalmo/auth/logout",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

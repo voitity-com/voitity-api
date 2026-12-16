@@ -322,3 +322,5 @@ Route::prefix('/credits')->group(function () {
 
 Route::get('/usage', [UsageAnalyticsController::class, 'index'])
     ->middleware(['auth:sanctum', 'abilities:subscription-limits:read']);
+
+require __DIR__.'/mysalmo.php';

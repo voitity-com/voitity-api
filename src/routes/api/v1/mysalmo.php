@@ -1,0 +1,30 @@
+<?php
+
+use App\Http\Controllers\api\v1\MySalmo\AccountController;
+use App\Http\Controllers\api\v1\MySalmo\FavoritesController;
+use App\Http\Controllers\api\v1\MySalmo\ReadingController;
+use App\Http\Middleware\MySalmoSession;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1/mysalmo')->name('mysalmo.')->group(function () {
+    Route::middleware('throttle:120,1')->group(function () {
+        Route::get('daily', [ReadingController::class, 'daily'])->name('daily');
+        Route::get('random', [ReadingController::class, 'random'])->name('random');
+        Route::get('psalms', [ReadingController::class, 'index'])->name('psalms.index');
+        Route::get('psalms/{psalm}', [ReadingController::class, 'show'])->whereNumber('psalm')->name('psalms.show');
+    });
+
+    Route::prefix('auth')->middleware([MySalmoSession::class, 'throttle:20,1'])->group(function () {
+        Route::post('register', [AccountController::class, 'register'])->name('register');
+        Route::post('login', [AccountController::class, 'login'])->name('login');
+        Route::post('logout', [AccountController::class, 'logout'])->name('logout');
+    });
+
+    Route::middleware([MySalmoSession::class.':required', 'throttle:60,1'])->group(function () {
+        Route::get('auth/me', [AccountController::class, 'me'])->name('me');
+        Route::get('favorites', [FavoritesController::class, 'index'])->name('favorites.index');
+        Route::get('favorites/{psalm}', [FavoritesController::class, 'show'])->whereNumber('psalm')->name('favorites.show');
+        Route::put('favorites/{psalm}', [FavoritesController::class, 'store'])->whereNumber('psalm')->name('favorites.store');
+        Route::delete('favorites/{psalm}', [FavoritesController::class, 'destroy'])->whereNumber('psalm')->name('favorites.destroy');
+    });
+});
