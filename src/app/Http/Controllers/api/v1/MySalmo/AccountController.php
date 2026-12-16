@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Http\Controllers\api\v1\MySalmo;
+
+use App\Http\Requests\MySalmo\RegisterRequest;
+use App\Support\MySalmo\Storage;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Cookie;
+
+final class AccountController
+{
+    // A fixed hash makes an unknown account use the same password-check path.
+    private const DUMMY_HASH = '$2y$12$LMFjtFsH3yp2VP0vujmmlOCflV1S6AmLrFtIevQqkpqldGoJg9AW6';
+
+    public function register(RegisterRequest $request): JsonResponse
+    {
+        $attributes = $request->validated();
+        $password = $attributes['password'];
+        unset($attributes['password']);
+
+        try {
+            $id = DB::table(Storage::table('accounts'))->insertGetId([
+                ...$attributes, 'password' => Hash::make($password), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return response()->json(['message' => 'There is already an account for this email.'], 409);
+        }
+
+        return $this->startSession($request, (object) [...$attributes, 'id' => $id], 201);
+    }
+
+    public function login(Request $request): JsonResponse
+    {
+        $data = $request->validate(['email' => 'required|email:rfc|max:254', 'password' => 'required|string|max:72']);
+        $email = Str::lower($data['email']);
+        $key = 'mysalmo:login:'.hash('sha256', $email.'|'.$request->ip());
+        if (RateLimiter::tooManyAttempts($key, 8)) {
+            return response()->json(['message' => 'Too many attempts. Try again in a minute.'], 429)
+                ->header('Retry-After', (string) RateLimiter::availableIn($key));
+        }
+
+        $account = DB::table(Storage::table('accounts'))->where('email', $email)->first();
+        $verified = strlen($data['password']) <= 72
+            && Hash::check($data['password'], $account->password ?? self::DUMMY_HASH);
+        if (! $account || ! $verified) {
+            RateLimiter::hit($key, 60);
+
+            return response()->json(['message' => 'Email or password is incorrect.'], 401);
+        }
+        RateLimiter::clear($key);
+
+        if (Hash::needsRehash($account->password)) {
+            DB::table(Storage::table('accounts'))->where('id', $account->id)
+                ->update(['password' => Hash::make($data['password']), 'updated_at' => now()]);
+        }
+
+        return $this->startSession($request, $account);
+    }
+
+    public function me(Request $request): JsonResponse
+    {
+        return response()->json(['data' => Storage::publicAccount($request->attributes->get('mysalmo.account'))]);
+    }
+
+    public function logout(Request $request): JsonResponse
+    {
+        $this->revokeCurrent($request);
+
+        return response()->json(['data' => null])->withCookie($this->cookie('', -1));
+    }
+
+    private function revokeCurrent(Request $request): void
+    {
+        if ($hash = $request->attributes->get('mysalmo.token_hash')) {
+            DB::table(Storage::table('sessions'))->where('token_hash', $hash)->delete();
+        }
+    }
+
+    private function startSession(Request $request, object $account, int $status = 200): JsonResponse
+    {
+        $this->revokeCurrent($request);
+        DB::table(Storage::table('sessions'))->where('account_id', $account->id)->where('expires_at', '<=', now())->delete();
+        $token = bin2hex(random_bytes(32));
+        DB::table(Storage::table('sessions'))->insert([
+            'account_id' => $account->id,
+            'token_hash' => hash('sha256', $token),
+            'expires_at' => now()->addMinutes(Storage::TOKEN_TTL_MINUTES),
+        ]);
+
+        return response()->json(['data' => Storage::publicAccount($account)], $status)
+            ->withCookie($this->cookie($token, Storage::TOKEN_TTL_MINUTES));
+    }
+
+    private function cookie(string $token, int $minutes): Cookie
+    {
+        return cookie(Storage::COOKIE, $token, $minutes, '/api/v1/mysalmo', null, ! app()->environment('local', 'testing'), true, false, 'strict');
+    }
+}
