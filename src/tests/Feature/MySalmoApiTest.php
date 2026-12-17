@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendMySalmoMail;
 use App\Support\MySalmo\Storage;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 final class MySalmoApiTest extends TestCase
@@ -114,6 +116,35 @@ final class MySalmoApiTest extends TestCase
         $this->assertNull($loggedIn->getDomain());
         $this->withUnencryptedCookie(Storage::COOKIE, $loggedIn->getValue())
             ->getJson(self::BASE.'/auth/me')->assertOk()->assertJsonPath('data.id', $id);
+    }
+
+    public function test_mobile_sessions_and_one_time_recovery_use_the_existing_account(): void
+    {
+        Queue::fake([SendMySalmoMail::class]);
+        $attributes = ['name' => 'Reader', 'email' => 'mobile@example.test', 'country' => 'CO',
+            'phone' => '+573005551010', 'password' => 'mobile-original-2026', 'lang' => 'en'];
+        $token = $this->postJson(self::BASE.'/auth/mobile/register', $attributes)
+            ->assertCreated()->assertCookieMissing(Storage::COOKIE)->json('token');
+        $this->assertIsString($token);
+        Queue::assertPushed(SendMySalmoMail::class, fn ($job) => $job->email === $attributes['email'] && $job->resetToken === null && $job->language === 'en');
+        $headers = ['Authorization' => 'Bearer '.$token];
+        $this->putJson(self::BASE.'/favorites/23', [], $headers)->assertOk();
+        $this->postJson(self::BASE.'/auth/password/forgot', ['email' => 'unknown@example.test'])->assertAccepted();
+        $this->postJson(self::BASE.'/auth/password/forgot', ['email' => $attributes['email']])->assertAccepted();
+        $queued = Queue::pushed(SendMySalmoMail::class, fn ($job) => $job->resetToken !== null);
+        $this->assertCount(1, $queued);
+        $reset = ['token' => $queued->first()->resetToken, 'password' => 'new-password-2026', 'password_confirmation' => 'new-password-2026'];
+        $this->postJson(self::BASE.'/auth/password/reset', $reset)->assertOk();
+        $this->postJson(self::BASE.'/auth/password/reset', $reset)->assertUnprocessable();
+        $this->getJson(self::BASE.'/auth/me', $headers)->assertUnauthorized();
+        $updatedToken = $this->postJson(self::BASE.'/auth/mobile/login', ['email' => $attributes['email'], 'password' => $reset['password']])
+            ->assertOk()->json('token');
+        $updated = ['Authorization' => 'Bearer '.$updatedToken];
+        $this->getJson(self::BASE.'/favorites/23', $updated)->assertOk()->assertJsonPath('data.saved', true);
+        $change = ['current_password' => 'wrong-current', 'password' => 'another-password', 'password_confirmation' => 'another-password'];
+        $this->postJson(self::BASE.'/auth/password/change', $change, $updated)->assertUnprocessable();
+        $this->postJson(self::BASE.'/auth/password/change', [...$change, 'current_password' => $reset['password']], $updated)->assertOk();
+        $this->getJson(self::BASE.'/auth/me', $updated)->assertOk();
     }
 
     private function register(string $email): string

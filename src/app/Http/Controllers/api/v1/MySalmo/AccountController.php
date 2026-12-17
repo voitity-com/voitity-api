@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\api\v1\MySalmo;
 
 use App\Http\Requests\MySalmo\RegisterRequest;
+use App\Jobs\SendMySalmoMail;
 use App\Support\MySalmo\Storage;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +31,8 @@ final class AccountController
                 $id = DB::table(Storage::table('accounts'))->insertGetId([
                     ...$attributes, 'password' => Hash::make($password), 'created_at' => now(), 'updated_at' => now(),
                 ]);
+
+                SendMySalmoMail::dispatch($attributes['email'], $request->input('lang') === 'en' ? 'en' : 'es')->afterCommit();
 
                 return $this->startSession($request, (object) [...$attributes, 'id' => $id], 201);
             });
@@ -58,8 +62,12 @@ final class AccountController
         RateLimiter::clear($key);
 
         if (Hash::needsRehash($account->password)) {
-            DB::table(Storage::table('accounts'))->where('id', $account->id)
-                ->update(['password' => Hash::make($data['password']), 'updated_at' => now()]);
+            $updated = Hash::make($data['password']);
+            if (! DB::table(Storage::table('accounts'))->where('id', $account->id)->where('password', $account->password)
+                ->update(['password' => $updated, 'updated_at' => now()])) {
+                return response()->json(['message' => 'Email or password is incorrect.'], 401);
+            }
+            $account->password = $updated;
         }
 
         return $this->startSession($request, $account);
@@ -74,7 +82,9 @@ final class AccountController
     {
         $this->revokeCurrent($request);
 
-        return response()->json(['data' => null])->withCookie($this->cookie('', -1));
+        $response = response()->json(['data' => null]);
+
+        return $request->bearerToken() ? $response : $response->withCookie($this->cookie('', -1));
     }
 
     private function revokeCurrent(Request $request): void
@@ -88,6 +98,10 @@ final class AccountController
     {
         $token = bin2hex(random_bytes(32));
         DB::transaction(function () use ($request, $account, $token) {
+            $saved = DB::table(Storage::table('accounts'))->where('id', $account->id)->lockForUpdate()->first();
+            if (! $saved || (isset($account->password) && ! hash_equals($saved->password, $account->password))) {
+                throw new HttpResponseException(response()->json(['message' => 'Email or password is incorrect.'], 401));
+            }
             $this->revokeCurrent($request);
             DB::table(Storage::table('sessions'))->where('account_id', $account->id)->where('expires_at', '<=', now())->delete();
             DB::table(Storage::table('sessions'))->insert([
@@ -97,8 +111,12 @@ final class AccountController
             ]);
         });
 
-        return response()->json(['data' => Storage::publicAccount($account)], $status)
-            ->withCookie($this->cookie($token, Storage::TOKEN_TTL_MINUTES));
+        $data = ['data' => Storage::publicAccount($account)];
+        if ($request->routeIs('mysalmo.mobile.*')) {
+            return response()->json($data + ['token' => $token], $status);
+        }
+
+        return response()->json($data, $status)->withCookie($this->cookie($token, Storage::TOKEN_TTL_MINUTES));
     }
 
     private function cookie(string $token, int $minutes): Cookie

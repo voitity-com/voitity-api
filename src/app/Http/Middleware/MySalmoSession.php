@@ -24,7 +24,7 @@ final class MySalmoSession
             return response()->json(['message' => 'Origin forbidden.'], 403);
         }
 
-        $token = $request->cookie(Storage::COOKIE);
+        $token = $request->bearerToken() ?? $request->cookie(Storage::COOKIE);
         $hash = is_string($token) && preg_match('/^[a-f0-9]{64}$/D', $token)
             ? hash('sha256', $token) : null;
         $account = $hash ? DB::table(Storage::table('sessions').' as s')
