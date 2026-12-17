@@ -67,6 +67,7 @@
       "request": {
         "method": "POST",
         "url": "{{base_url}}/api/v1/mysalmo/auth/register",
+        "description": "Creates the account and sets a host-only session cookie. Subsequent requests use the same base URL and Postman cookie jar.",
         "header": [
           {
             "key": "Accept",
@@ -93,6 +94,7 @@
       "request": {
         "method": "POST",
         "url": "{{base_url}}/api/v1/mysalmo/auth/login",
+        "description": "Returns the account and sets a new host-only session cookie.",
         "header": [
           {
             "key": "Accept",

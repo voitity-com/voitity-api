@@ -71,6 +71,51 @@ final class MySalmoApiTest extends TestCase
         $this->assertTrue(Hash::check('local-test-secret-2026', $hash));
     }
 
+    public function test_session_cookies_are_host_only_with_a_shared_cookie_domain_configured(): void
+    {
+        $this->app->make('cookie')->setDefaultPathAndDomain('/', '.bigmelo.com');
+        $this->withCredentials();
+        $attributes = [
+            'name' => '  Test Reader  ',
+            'email' => 'Reader@Example.Test',
+            'country' => 'co',
+            'phone' => '+573005551010',
+            'password' => 'local-test-secret-2026',
+        ];
+
+        $registered = $this->postJson(self::BASE.'/auth/register', $attributes)->assertCreated();
+        $id = $registered->json('data.id');
+        $cookie = $registered->getCookie(Storage::COOKIE, false);
+        $this->assertNotNull($cookie);
+        $this->assertNull($cookie->getDomain());
+        $this->assertSame('/api/v1/mysalmo', $cookie->getPath());
+        $this->assertSame('strict', $cookie->getSameSite());
+        $this->assertTrue($cookie->isHttpOnly());
+        $this->assertDatabaseHas(Storage::table('accounts'), [
+            'id' => $id,
+            'name' => 'Test Reader',
+            'email' => 'reader@example.test',
+            'country' => 'CO',
+            'phone' => '+573005551010',
+        ]);
+
+        $this->withUnencryptedCookie(Storage::COOKIE, $cookie->getValue())
+            ->getJson(self::BASE.'/auth/me')->assertOk()->assertJsonPath('data.id', $id);
+        $loggedOut = $this->postJson(self::BASE.'/auth/logout')->assertOk()->getCookie(Storage::COOKIE, false);
+        $this->assertNotNull($loggedOut);
+        $this->assertNull($loggedOut->getDomain());
+        $this->assertTrue($loggedOut->isCleared());
+        $this->getJson(self::BASE.'/auth/me')->assertUnauthorized();
+
+        $loggedIn = $this->postJson(self::BASE.'/auth/login', [
+            'email' => $attributes['email'], 'password' => $attributes['password'],
+        ])->assertOk()->assertJsonPath('data.id', $id)->getCookie(Storage::COOKIE, false);
+        $this->assertNotNull($loggedIn);
+        $this->assertNull($loggedIn->getDomain());
+        $this->withUnencryptedCookie(Storage::COOKIE, $loggedIn->getValue())
+            ->getJson(self::BASE.'/auth/me')->assertOk()->assertJsonPath('data.id', $id);
+    }
+
     private function register(string $email): string
     {
         $response = $this->postJson(self::BASE.'/auth/register', [

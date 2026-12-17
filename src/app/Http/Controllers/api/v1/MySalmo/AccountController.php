@@ -25,14 +25,16 @@ final class AccountController
         unset($attributes['password']);
 
         try {
-            $id = DB::table(Storage::table('accounts'))->insertGetId([
-                ...$attributes, 'password' => Hash::make($password), 'created_at' => now(), 'updated_at' => now(),
-            ]);
+            return DB::transaction(function () use ($request, $attributes, $password) {
+                $id = DB::table(Storage::table('accounts'))->insertGetId([
+                    ...$attributes, 'password' => Hash::make($password), 'created_at' => now(), 'updated_at' => now(),
+                ]);
+
+                return $this->startSession($request, (object) [...$attributes, 'id' => $id], 201);
+            });
         } catch (UniqueConstraintViolationException) {
             return response()->json(['message' => 'There is already an account for this email.'], 409);
         }
-
-        return $this->startSession($request, (object) [...$attributes, 'id' => $id], 201);
     }
 
     public function login(Request $request): JsonResponse
@@ -84,14 +86,16 @@ final class AccountController
 
     private function startSession(Request $request, object $account, int $status = 200): JsonResponse
     {
-        $this->revokeCurrent($request);
-        DB::table(Storage::table('sessions'))->where('account_id', $account->id)->where('expires_at', '<=', now())->delete();
         $token = bin2hex(random_bytes(32));
-        DB::table(Storage::table('sessions'))->insert([
-            'account_id' => $account->id,
-            'token_hash' => hash('sha256', $token),
-            'expires_at' => now()->addMinutes(Storage::TOKEN_TTL_MINUTES),
-        ]);
+        DB::transaction(function () use ($request, $account, $token) {
+            $this->revokeCurrent($request);
+            DB::table(Storage::table('sessions'))->where('account_id', $account->id)->where('expires_at', '<=', now())->delete();
+            DB::table(Storage::table('sessions'))->insert([
+                'account_id' => $account->id,
+                'token_hash' => hash('sha256', $token),
+                'expires_at' => now()->addMinutes(Storage::TOKEN_TTL_MINUTES),
+            ]);
+        });
 
         return response()->json(['data' => Storage::publicAccount($account)], $status)
             ->withCookie($this->cookie($token, Storage::TOKEN_TTL_MINUTES));
@@ -99,6 +103,16 @@ final class AccountController
 
     private function cookie(string $token, int $minutes): Cookie
     {
-        return cookie(Storage::COOKIE, $token, $minutes, '/api/v1/mysalmo', null, ! app()->environment('local', 'testing'), true, false, 'strict');
+        // The browser sees the MySalmo host. The shared Laravel cookie jar defaults to BigMelo's domain.
+        return new Cookie(
+            name: Storage::COOKIE,
+            value: $token,
+            expire: now()->addMinutes($minutes),
+            path: '/api/v1/mysalmo',
+            domain: null,
+            secure: ! app()->environment('local', 'testing'),
+            httpOnly: true,
+            sameSite: Cookie::SAMESITE_STRICT,
+        );
     }
 }

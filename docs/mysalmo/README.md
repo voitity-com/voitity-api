@@ -2,7 +2,7 @@
 
 MySalmo runs inside the existing Voitity Laravel process. Its routes are under `/api/v1/mysalmo`. Psalm text is a small read-only catalog with [attribution](../../src/resources/mysalmo/ATTRIBUTION.md). The PostgreSQL migration creates `mysalmo.accounts`, `mysalmo.sessions` and `mysalmo.favorites` in the current database. It does not modify the Voitity user tables.
 
-The API uses a host-only, HTTP-only session cookie with hash-only server storage and a fourteen-day expiration. The cookie is scoped to the MySalmo API; Bigmelo Sanctum credentials and MySalmo sessions are separate. JSON writes are restricted to the allowed web origins. Production serves the frontend and API on the same origin through CloudFront.
+The API uses a host-only, HTTP-only session cookie with hash-only server storage and a fourteen-day expiration. The cookie is scoped to the MySalmo API; Bigmelo Sanctum credentials and MySalmo sessions are separate. JSON writes are restricted to the allowed web origins. Production serves the frontend and API on the same origin through CloudFront. Registration and sign-in set the session cookie for the host of that request, independent of the shared Laravel session domain.
 
 ## Develop against a local PostgreSQL database
 
