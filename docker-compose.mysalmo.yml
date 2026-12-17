@@ -35,6 +35,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: ["sh", "-c", "php artisan migrate --path=database/migrations/2026_12_16_000001_create_mysalmo_schema.php --force && exec supervisord -c /etc/supervisor/supervisord-api.conf"]
+    command: ["sh", "-c", "php artisan migrate --path=database/migrations/2026_12_16_000001_create_mysalmo_schema.php --path=database/migrations/2026_12_17_000001_create_mysalmo_password_resets.php --path=database/migrations/2026_12_17_000002_create_mysalmo_verse_favorites.php --force && exec supervisord -c /etc/supervisor/supervisord-api.conf"]
 volumes:
   mysalmo-data:

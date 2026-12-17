@@ -125,8 +125,51 @@ paths:
       responses:
         '200': {description: Removed idempotently}
         '401': {description: Unauthenticated}
+  /favorites/verses:
+    parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PerPage'
+    get:
+      operationId: listVerseFavorites
+      security: [{MySalmoCookie: []}, {MySalmoBearer: []}]
+      responses:
+        '200': {description: Paginated saved verses with their language, reference, and text}
+        '401': {description: Unauthenticated}
+  /favorites/verses/{language}/{psalm}/{verse}:
+    parameters:
+      - {name: language, in: path, required: true, schema: {type: string, enum: [es, en]}}
+      - $ref: '#/components/parameters/Psalm'
+      - {name: verse, in: path, required: true, schema: {type: integer, minimum: 1, maximum: 176}}
+    get:
+      operationId: getVerseFavorite
+      security: [{MySalmoCookie: []}, {MySalmoBearer: []}]
+      responses:
+        '200': {description: Favorite status for the signed-in account}
+        '401': {description: Unauthenticated}
+        '404': {description: Verse not found in the specified edition}
+    put:
+      operationId: saveVerseFavorite
+      security: [{MySalmoCookie: []}, {MySalmoBearer: []}]
+      requestBody:
+        content:
+          application/json: {schema: {type: object}}
+      responses:
+        '200': {description: Saved idempotently}
+        '401': {description: Unauthenticated}
+        '404': {description: Verse not found in the specified edition}
+    delete:
+      operationId: removeVerseFavorite
+      security: [{MySalmoCookie: []}, {MySalmoBearer: []}]
+      requestBody:
+        content:
+          application/json: {schema: {type: object}}
+      responses:
+        '200': {description: Removed idempotently}
+        '401': {description: Unauthenticated}
+        '404': {description: Verse not found in the specified edition}
 components:
   securitySchemes:
+    MySalmoBearer: {type: http, scheme: bearer}
     MySalmoCookie: {type: apiKey, in: cookie, name: mysalmo_session}
   parameters:
     Lang: {name: lang, in: query, schema: {type: string, enum: [es, en], default: es}}
