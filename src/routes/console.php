@@ -401,3 +401,5 @@ Schedule::command('notifications:monthly-usage-summary')
     ->monthlyOn(1, '08:15')
     ->withoutOverlapping(60)
     ->onOneServer();
+
+Schedule::command('lumilu:prune')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();

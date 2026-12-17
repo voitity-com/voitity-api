@@ -1,0 +1,446 @@
+{
+  "info": {
+    "name": "Lumilu API on BigMelo",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://api.bigmelo.com/api/v1/lumilu"
+    }
+  ],
+  "item": [
+    {
+      "name": "GET health",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/health",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data."
+      }
+    },
+    {
+      "name": "POST session",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/session",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "POST auth/register",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/auth/register",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"parent@example.test\",\n  \"adultName\": \"Parent\",\n  \"password\": \"REPLACE_LOCALLY\"\n}"
+        }
+      }
+    },
+    {
+      "name": "POST auth/verify",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/auth/verify",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"parent@example.test\",\n  \"code\": \"000000\"\n}"
+        }
+      }
+    },
+    {
+      "name": "POST auth/login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/auth/login",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"parent@example.test\",\n  \"password\": \"REPLACE_LOCALLY\"\n}"
+        }
+      }
+    },
+    {
+      "name": "POST auth/refresh",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/auth/refresh",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "POST auth/forgot",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/auth/forgot",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"parent@example.test\"\n}"
+        }
+      }
+    },
+    {
+      "name": "POST auth/reset",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/auth/reset",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"parent@example.test\",\n  \"code\": \"000000\",\n  \"password\": \"REPLACE_LOCALLY\"\n}"
+        }
+      }
+    },
+    {
+      "name": "POST auth/resend",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/auth/resend",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"parent@example.test\"\n}"
+        }
+      }
+    },
+    {
+      "name": "GET profile",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/profile",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data."
+      }
+    },
+    {
+      "name": "PUT profile",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/profile",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Luna\",\n  \"age\": 5,\n  \"size\": \"medium\",\n  \"gender\": \"girl\"\n}"
+        }
+      }
+    },
+    {
+      "name": "POST avatars",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/avatars",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Luna\",\n  \"age\": 5,\n  \"size\": \"medium\",\n  \"gender\": \"girl\",\n  \"consent\": true,\n  \"requestId\": \"{{requestId}}\",\n  \"photo\": \"{{photoBase64}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "GET avatars/{{avatarId}}",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/avatars/{{avatarId}}",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data."
+      }
+    },
+    {
+      "name": "POST claim",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/claim",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"guestToken\": \"{{guestToken}}\"\n}"
+        }
+      }
+    },
+    {
+      "name": "POST logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/logout",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data.",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "DELETE account",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/account",
+        "description": "Enable exactly one authentication header when required. Use only synthetic test data."
+      }
+    }
+  ]
+}

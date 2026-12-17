@@ -48,6 +48,19 @@ return [
 
     'disks' => [
 
+        // Private prefix in the existing profiles bucket; never the public images/videos paths.
+        'lumilu' => [
+            'driver' => env('LUMILU_FILESYSTEM_DRIVER', 's3'),
+            'root' => env('LUMILU_FILESYSTEM_ROOT', ''),
+            'key' => env('AWS_ACCESS_KEY_ID'),
+            'secret' => env('AWS_SECRET_ACCESS_KEY'),
+            'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+            'bucket' => env('AWS_PROFILES_BUCKET', env('AWS_PUBLIC_BUCKET', env('AWS_BUCKET'))),
+            'visibility' => 'private',
+            'throw' => true,
+            'report' => false,
+        ],
+
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
