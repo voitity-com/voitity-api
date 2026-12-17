@@ -346,6 +346,74 @@
           }
         }
       ]
+    },
+    {
+      "name": "Versículos guardados",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/mysalmo/favorites/verses?page=1&per_page=20"
+      }
+    },
+    {
+      "name": "Estado del versículo",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/mysalmo/favorites/verses/es/23/1"
+      }
+    },
+    {
+      "name": "Guardar versículo",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/mysalmo/favorites/verses/es/23/1",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
+    },
+    {
+      "name": "Quitar versículo",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/mysalmo/favorites/verses/es/23/1",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      }
     }
   ]
 }

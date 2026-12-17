@@ -147,6 +147,35 @@ final class MySalmoApiTest extends TestCase
         $this->getJson(self::BASE.'/auth/me', $updated)->assertOk();
     }
 
+    public function test_verse_favorites_are_private_and_independent_from_psalms_and_editions(): void
+    {
+        $this->withCredentials();
+        $base = self::BASE.'/favorites/verses';
+        $this->getJson($base)->assertUnauthorized();
+        $reader = $this->register('verse-reader@example.test');
+        $other = $this->register('verse-other@example.test');
+
+        $this->withUnencryptedCookie(Storage::COOKIE, $reader);
+        $this->putJson(self::BASE.'/favorites/74')->assertOk();
+        $this->putJson($base.'/es/74/14')->assertOk()->assertJsonPath('data.verse', 13);
+        $this->putJson($base.'/es/74/13')->assertOk();
+        $this->putJson($base.'/en/23/1')->assertOk();
+        $this->getJson($base.'?per_page=1&page=2')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 2)->assertHeader('Cache-Control', 'no-store, private');
+        $this->getJson($base)->assertOk()->assertJsonFragment(['language' => 'es', 'reference' => '13-14']);
+        $this->putJson($base.'/es/74/176')->assertNotFound();
+        $this->putJson($base.'/de/74/13')->assertNotFound();
+
+        $this->withUnencryptedCookie(Storage::COOKIE, $other)->getJson($base)->assertOk()->assertJsonCount(0, 'data');
+        $this->deleteJson($base.'/es/74/13')->assertOk();
+
+        $this->withUnencryptedCookie(Storage::COOKIE, $reader);
+        $this->getJson($base.'/es/74/14')->assertOk()->assertJsonPath('data.saved', true);
+        $this->deleteJson($base.'/es/74/14')->assertOk()->assertJsonPath('data.saved', false);
+        $this->getJson($base)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.language', 'en');
+        $this->getJson(self::BASE.'/favorites/74')->assertOk()->assertJsonPath('data.saved', true);
+    }
+
     private function register(string $email): string
     {
         $response = $this->postJson(self::BASE.'/auth/register', [
