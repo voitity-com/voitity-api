@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Cookie;
 
 final class AccountController
@@ -81,6 +82,25 @@ final class AccountController
     public function logout(Request $request): JsonResponse
     {
         $this->revokeCurrent($request);
+
+        $response = response()->json(['data' => null]);
+
+        return $request->bearerToken() ? $response : $response->withCookie($this->cookie('', -1));
+    }
+
+    public function destroy(Request $request): JsonResponse
+    {
+        $data = $request->validate(['current_password' => 'required|string|max:72']);
+        $id = $request->attributes->get('mysalmo.account')->id;
+        DB::transaction(function () use ($id, $data) {
+            $account = DB::table(Storage::table('accounts'))->where('id', $id)->lockForUpdate()->first();
+            if (! $account || strlen($data['current_password']) > 72 || ! Hash::check($data['current_password'], $account->password)) {
+                throw ValidationException::withMessages(['current_password' => ['The current password is incorrect.']]);
+            }
+
+            // Foreign keys remove every session, favorite and recovery token belonging to this account.
+            DB::table(Storage::table('accounts'))->where('id', $id)->delete();
+        });
 
         $response = response()->json(['data' => null]);
 

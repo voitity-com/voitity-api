@@ -81,6 +81,24 @@ paths:
           application/json: {schema: {type: object}}
       responses:
         '200': {description: Session revoked and cookie cleared}
+  /auth/account:
+    delete:
+      operationId: deleteMySalmoAccount
+      description: Permanently deletes the authenticated account and cascades to all its sessions, Psalm and verse favorites, and recovery tokens. Accepts a host-only cookie or mobile bearer session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password]
+              properties:
+                current_password: {type: string, format: password, maxLength: 72}
+      responses:
+        '200': {description: Account and private data deleted; browser session cookie cleared}
+        '401': {description: Authentication required}
+        '422': {description: Missing or incorrect current password}
+        '429': {description: Too many attempts}
   /auth/me:
     get:
       operationId: getAccount

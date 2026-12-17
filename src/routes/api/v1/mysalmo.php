@@ -32,6 +32,7 @@ Route::prefix('v1/mysalmo')->name('mysalmo.')->group(function () {
     Route::middleware([MySalmoSession::class.':required', 'throttle:60,1,mysalmo-account:'])->group(function () {
         Route::post('auth/password/change', [PasswordController::class, 'change'])->middleware('throttle:8,1,mysalmo-password:')->name('password.change');
         Route::get('auth/me', [AccountController::class, 'me'])->name('me');
+        Route::delete('auth/account', [AccountController::class, 'destroy'])->middleware('throttle:5,1,mysalmo-delete:')->name('account.destroy');
         Route::get('favorites/verses', [VerseFavoritesController::class, 'index'])->name('verse-favorites.index');
         Route::prefix('favorites/verses/{language}/{psalm}/{verse}')
             ->where(['language' => 'es|en', 'psalm' => '[0-9]{1,3}', 'verse' => '[0-9]{1,3}'])->group(function () {

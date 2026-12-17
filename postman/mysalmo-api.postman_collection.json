@@ -414,6 +414,28 @@
           "raw": "{}"
         }
       }
+    },
+    {
+      "name": "Eliminar mi cuenta y datos",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/api/v1/mysalmo/auth/account",
+        "description": "Deletes only the authenticated MySalmo account, with its sessions, favorites and recovery tokens. Requires its current password.",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"current_password\": \"<current password>\"\n}"
+        }
+      }
     }
   ]
 }

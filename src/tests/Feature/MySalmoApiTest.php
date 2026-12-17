@@ -176,6 +176,48 @@ final class MySalmoApiTest extends TestCase
         $this->getJson(self::BASE.'/favorites/74')->assertOk()->assertJsonPath('data.saved', true);
     }
 
+    public function test_account_deletion_requires_its_password_and_removes_only_its_private_data(): void
+    {
+        Queue::fake([SendMySalmoMail::class]);
+        $attributes = ['name' => 'Reader', 'email' => 'delete-reader@example.test', 'country' => 'CO',
+            'phone' => '+573005551010', 'password' => 'delete-original-2026'];
+        $this->deleteJson(self::BASE.'/auth/account', ['current_password' => $attributes['password']])->assertUnauthorized();
+        $created = $this->postJson(self::BASE.'/auth/mobile/register', $attributes)->assertCreated();
+        $id = $created->json('data.id');
+        $headers = ['Authorization' => 'Bearer '.$created->json('token')];
+        $other = $this->postJson(self::BASE.'/auth/mobile/register', [...$attributes, 'email' => 'delete-other@example.test'])->assertCreated();
+        $otherHeaders = ['Authorization' => 'Bearer '.$other->json('token')];
+        $this->putJson(self::BASE.'/favorites/23', [], $headers)->assertOk();
+        $this->putJson(self::BASE.'/favorites/verses/es/23/1', [], $headers)->assertOk();
+        $this->putJson(self::BASE.'/favorites/23', [], $otherHeaders)->assertOk();
+        $this->postJson(self::BASE.'/auth/password/forgot', ['email' => $attributes['email']])->assertAccepted();
+        $second = $this->postJson(self::BASE.'/auth/mobile/login', ['email' => $attributes['email'], 'password' => $attributes['password']])->assertOk();
+        $this->deleteJson(self::BASE.'/auth/account', ['current_password' => 'wrong-password'], $headers)->assertUnprocessable();
+        $this->assertDatabaseHas(Storage::table('accounts'), ['id' => $id]);
+        $this->deleteJson(self::BASE.'/auth/account', ['current_password' => $attributes['password'], 'account_id' => $other->json('data.id')], $headers)
+            ->assertOk()->assertCookieMissing(Storage::COOKIE);
+        foreach (['accounts' => 'id', 'sessions' => 'account_id', 'favorites' => 'account_id', 'verse_favorites' => 'account_id', 'password_resets' => 'account_id'] as $table => $column) {
+            $this->assertDatabaseMissing(Storage::table($table), [$column => $id]);
+        }
+        $this->getJson(self::BASE.'/auth/me', ['Authorization' => 'Bearer '.$second->json('token')])->assertUnauthorized();
+        $this->getJson(self::BASE.'/auth/me', $headers)->assertUnauthorized();
+        $this->getJson(self::BASE.'/favorites/23', $otherHeaders)->assertOk()->assertJsonPath('data.saved', true);
+    }
+
+    public function test_browser_account_deletion_clears_the_host_only_session_cookie(): void
+    {
+        Queue::fake([SendMySalmoMail::class]);
+        $this->withCredentials();
+        $token = $this->register('delete-browser@example.test');
+        $this->withUnencryptedCookie(Storage::COOKIE, $token);
+        $deleted = $this->deleteJson(self::BASE.'/auth/account', ['current_password' => 'local-test-secret-2026'])->assertOk();
+        $cookie = $deleted->getCookie(Storage::COOKIE, false);
+        $this->assertNotNull($cookie);
+        $this->assertNull($cookie->getDomain());
+        $this->assertTrue($cookie->isCleared());
+        $this->getJson(self::BASE.'/auth/me')->assertUnauthorized();
+    }
+
     private function register(string $email): string
     {
         $response = $this->postJson(self::BASE.'/auth/register', [
