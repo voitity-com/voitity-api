@@ -53,7 +53,7 @@ paths:
                 country: {type: string, pattern: '^[A-Z]{2}$'}
                 phone: {type: string, pattern: '^\+[1-9][0-9]{7,14}$'}
       responses:
-        '201': {description: Created with a MySalmo session cookie}
+        '201': {description: Created with a host-only MySalmo session cookie}
         '409': {description: Email exists}
         '422': {description: Invalid registration}
   /auth/login:
@@ -70,7 +70,7 @@ paths:
                 email: {type: string, format: email}
                 password: {type: string, format: password}
       responses:
-        '200': {description: Account and new session cookie}
+        '200': {description: Account and new host-only session cookie}
         '401': {description: Credentials rejected}
         '429': {description: Too many attempts}
   /auth/logout:
