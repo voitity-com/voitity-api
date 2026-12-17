@@ -1,0 +1,158 @@
+<?php
+
+namespace Tests\Feature\Lumilu;
+
+use App\Classes\VideoAIService\VideoAIManager;
+use App\Jobs\ProcessLumiluAvatar;
+use App\Jobs\SendLumiluCode;
+use App\Support\Lumilu\Avatars;
+use App\Support\Lumilu\Store;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+final class LumiluApiTest extends TestCase
+{
+    const BASE = '/api/v1/lumilu';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Queue::fake([SendLumiluCode::class, ProcessLumiluAvatar::class]);
+        Http::preventStrayRequests();
+        config(['filesystems.disks.lumilu.driver' => 'local', 'filesystems.disks.lumilu.root' => storage_path('framework/testing/lumilu'), 'videoai.drivers.runway.api_key' => 'test-key']);
+        Storage::fake('lumilu')->buildTemporaryUrlsUsing(fn ($path, $expiration) => 'https://private.example.test/'.$path);
+    }
+
+    private function photo(): string
+    {
+        $image = imagecreatetruecolor(80, 80);
+        imagefill($image, 0, 0, imagecolorallocate($image, 20, 30, 55));
+        ob_start();
+        imagepng($image);
+        $bytes = ob_get_clean();
+        imagedestroy($image);
+
+        return $bytes;
+    }
+
+    private function body(): array
+    {
+        return ['name' => 'Luna', 'age' => 5, 'size' => 'small', 'gender' => 'girl', 'consent' => true, 'requestId' => (string) Str::uuid(), 'photo' => base64_encode($this->photo())];
+    }
+
+    private function guest(): string
+    {
+        return $this->postJson(self::BASE.'/session')->assertOk()->json('guestToken');
+    }
+
+    private function family(string $email = 'parent@example.test'): array
+    {
+        $this->postJson(self::BASE.'/auth/register', ['email' => $email, 'adultName' => 'Adult', 'password' => 'Local-test-2026!'])->assertOk();
+        $code = '';
+        Queue::assertPushed(SendLumiluCode::class, function ($job) use ($email, &$code) {
+            if ($job->email !== $email) {
+                return false;
+            }$code = $job->code;
+
+            return true;
+        });
+        $this->postJson(self::BASE.'/auth/login', ['email' => $email, 'password' => 'Local-test-2026!'])->assertStatus(409)->assertJsonPath('error', 'VERIFICATION_REQUIRED');
+        $this->postJson(self::BASE.'/auth/verify', ['email' => $email, 'code' => $code])->assertOk();
+
+        return $this->postJson(self::BASE.'/auth/login', ['email' => $email, 'password' => 'Local-test-2026!'])->assertOk()->json();
+    }
+
+    public function test_accounts_verify_rotate_reset_and_keep_all_identity_data_separate(): void
+    {
+        $auth = $this->family();
+        $this->assertDatabaseCount('users', 0);
+        $family = DB::table(Store::table('families'))->first();
+        $this->assertTrue(Hash::check('Local-test-2026!', $family->password));
+        $this->getJson(self::BASE.'/profile', ['Authorization' => 'Bearer '.$auth['accessToken']])->assertOk();
+        $renewed = $this->postJson(self::BASE.'/auth/refresh', ['refreshToken' => $auth['refreshToken']])->assertOk()->json();
+        $this->assertNotSame($auth['refreshToken'], $renewed['refreshToken']);
+        $this->postJson(self::BASE.'/auth/refresh', ['refreshToken' => $auth['refreshToken']])->assertUnauthorized();
+        $this->postJson(self::BASE.'/auth/forgot', ['email' => 'parent@example.test'])->assertOk();
+        $code = '';
+        Queue::assertPushed(SendLumiluCode::class, function ($job) use (&$code) {
+            if ($job->purpose !== 'reset') {
+                return false;
+            }$code = $job->code;
+
+            return true;
+        });
+        $this->postJson(self::BASE.'/auth/reset', ['email' => 'parent@example.test', 'code' => $code, 'password' => 'Changed-test-2026!'])->assertOk();
+        $this->getJson(self::BASE.'/profile', ['Authorization' => 'Bearer '.$renewed['accessToken']])->assertUnauthorized();
+        $this->postJson(self::BASE.'/auth/login', ['email' => 'parent@example.test', 'password' => 'Changed-test-2026!'])->assertOk();
+    }
+
+    public function test_guest_privacy_validation_and_idempotence(): void
+    {
+        $token = $this->guest();
+        $headers = ['X-Lumilu-Guest' => $token];
+        $this->getJson(self::BASE.'/profile', ['Authorization' => 'Bearer foreign-bigmelo-token'])->assertUnauthorized();
+        $this->postJson(self::BASE.'/avatars', array_replace($this->body(), ['consent' => false]), $headers)->assertStatus(400);
+        $this->postJson(self::BASE.'/avatars', array_replace($this->body(), ['photo' => 'invalid']), $headers)->assertStatus(400);
+        $id = $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertOk()->json('id');
+        $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertOk()->assertJsonPath('id', $id);
+        Queue::assertPushed(ProcessLumiluAvatar::class, 1);
+        $other = $this->guest();
+        $this->getJson(self::BASE.'/avatars/'.$id, ['X-Lumilu-Guest' => $other])->assertNotFound();
+        $this->assertDatabaseMissing(Store::table('sessions'), ['token_hash' => $token]);
+        $this->deleteJson(self::BASE.'/account', [], $headers)->assertUnauthorized();
+    }
+
+    public function test_provider_job_uses_existing_adapter_and_deletes_private_original(): void
+    {
+        $token = $this->guest();
+        $id = $this->postJson(self::BASE.'/avatars', $this->body(), ['X-Lumilu-Guest' => $token])->assertOk()->json('id');
+        Http::fake(['api.dev.runwayml.com/v1/text_to_image' => Http::response(['id' => 'provider-123', 'status' => 'PENDING']),
+            'api.dev.runwayml.com/v1/tasks/provider-123' => Http::response(['id' => 'provider-123', 'status' => 'SUCCEEDED', 'output' => ['https://sample.cloudfront.net/avatar.png']]),
+            'sample.cloudfront.net/avatar.png' => Http::response($this->photo(), 200, ['Content-Type' => 'image/png'])]);
+        $service = app(Avatars::class);
+        $manager = app(VideoAIManager::class);
+        (new ProcessLumiluAvatar($id))->handle($service, $manager);
+        (new ProcessLumiluAvatar($id))->handle($service, $manager);
+        $job = DB::table(Store::table('avatars'))->where('id', $id)->first();
+        $this->assertSame('SUCCEEDED', $job->status);
+        Storage::disk('lumilu')->assertMissing($job->photo_key);
+        Storage::disk('lumilu')->assertExists($job->image_key);
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/text_to_image') && ! str_contains($r['promptText'], 'Luna') && $r['ratio'] === '1080:1440');
+        $this->getJson(self::BASE.'/avatars/'.$id, ['X-Lumilu-Guest' => $token])->assertOk()->assertJsonStructure(['imageUrl']);
+    }
+
+    public function test_claim_profile_delete_and_owner_isolation(): void
+    {
+        $token = $this->guest();
+        $id = $this->postJson(self::BASE.'/avatars', $this->body(), ['X-Lumilu-Guest' => $token])->assertOk()->json('id');
+        $auth = $this->family();
+        $headers = ['Authorization' => 'Bearer '.$auth['accessToken']];
+        $this->postJson(self::BASE.'/claim', ['guestToken' => $token], $headers)->assertOk()->assertJsonPath('id', $id);
+        $this->getJson(self::BASE.'/profile', ['X-Lumilu-Guest' => $token])->assertUnauthorized();
+        $this->putJson(self::BASE.'/profile', ['name' => 'Sol', 'age' => 6, 'size' => 'large', 'gender' => 'boy'], $headers)->assertOk()->assertJsonPath('profile.name', 'Sol');
+        $second = $this->family('other@example.test');
+        $this->getJson(self::BASE.'/avatars/'.$id, ['Authorization' => 'Bearer '.$second['accessToken']])->assertNotFound();
+        $this->deleteJson(self::BASE.'/account', [], $headers)->assertOk();
+        $this->assertDatabaseMissing(Store::table('avatars'), ['id' => $id]);
+        $this->getJson(self::BASE.'/profile', $headers)->assertUnauthorized();
+        $this->assertDatabaseCount(Store::table('families'), 1);
+    }
+
+    public function test_quota_is_atomic_and_no_billing_or_stories_exist(): void
+    {
+        Store::reserve('fixture', 1);
+        try {
+            Store::reserve('fixture', 1);
+            $this->fail('Quota was bypassed');
+        } catch (HttpResponseException $e) {
+            $this->assertSame(429, $e->getResponse()->getStatusCode());
+        }
+        $this->getJson(self::BASE.'/health')->assertOk()->assertJsonPath('storiesPlayable', false)->assertJsonPath('subscriptionsEnabled', false);
+    }
+}

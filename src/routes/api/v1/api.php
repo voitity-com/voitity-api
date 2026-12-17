@@ -324,3 +324,4 @@ Route::get('/usage', [UsageAnalyticsController::class, 'index'])
     ->middleware(['auth:sanctum', 'abilities:subscription-limits:read']);
 
 require __DIR__.'/mysalmo.php';
+require __DIR__.'/lumilu.php';
