@@ -34,6 +34,14 @@ final class AvatarController
         return response()->json($job ? $avatars->public($avatars->own($job->owner, $job->id)) : ['status' => 'empty']);
     }
 
+    public function latest(Request $request, Avatars $avatars)
+    {
+        $owner = $request->attributes->get('lumilu.session')->owner;
+        $job = $avatars->latestAttempt($owner);
+
+        return response()->json($job ? $avatars->public($avatars->own($owner, $job->id)) : ['status' => 'empty']);
+    }
+
     public function update(AvatarRequest $request, Avatars $avatars)
     {
         $job = $avatars->latest($request->attributes->get('lumilu.session')->owner);

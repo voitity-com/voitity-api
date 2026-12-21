@@ -441,6 +441,30 @@
         "url": "{{baseUrl}}/account",
         "description": "Enable exactly one authentication header when required. Use only synthetic test data."
       }
+    },
+    {
+      "name": "GET avatars/latest",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{accessToken}}",
+            "disabled": true
+          },
+          {
+            "key": "X-Lumilu-Guest",
+            "value": "{{guestToken}}",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/avatars/latest",
+        "description": "\u00daltimo intento, incluidos fallos. Requiere sesi\u00f3n del propietario; phase informa QUEUED/GENERATING/RETRYING/READY/FAILED. No crea trabajos."
+      }
     }
   ]
 }
