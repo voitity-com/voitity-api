@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Lumilu;
 
-use App\Classes\VideoAIService\VideoAIManager;
+use App\Classes\LumiluCharacter\CharacterClient;
 use App\Jobs\ProcessLumiluAvatar;
 use App\Jobs\SendLumiluCode;
 use App\Support\Lumilu\Avatars;
@@ -99,8 +99,11 @@ final class LumiluApiTest extends TestCase
         $this->getJson(self::BASE.'/profile', ['Authorization' => 'Bearer foreign-bigmelo-token'])->assertUnauthorized();
         $this->postJson(self::BASE.'/avatars', array_replace($this->body(), ['consent' => false]), $headers)->assertStatus(400);
         $this->postJson(self::BASE.'/avatars', array_replace($this->body(), ['photo' => 'invalid']), $headers)->assertStatus(400);
-        $id = $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertOk()->json('id');
-        $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertOk()->assertJsonPath('id', $id);
+        $body = $this->body();
+        $id = $this->postJson(self::BASE.'/avatars', $body, $headers)->assertOk()->json('id');
+        $this->postJson(self::BASE.'/avatars', $body, $headers)->assertOk()->assertJsonPath('id', $id);
+        $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertStatus(409)->assertJsonPath('error', 'AVATAR_IN_PROGRESS');
+        $this->postJson(self::BASE.'/avatars', array_replace($body, ['age' => 6]), $headers)->assertStatus(409)->assertJsonPath('error', 'REQUEST_CONFLICT');
         Queue::assertPushed(ProcessLumiluAvatar::class, 1);
         $other = $this->guest();
         $this->getJson(self::BASE.'/avatars/'.$id, ['X-Lumilu-Guest' => $other])->assertNotFound();
@@ -116,15 +119,33 @@ final class LumiluApiTest extends TestCase
             'api.dev.runwayml.com/v1/tasks/provider-123' => Http::response(['id' => 'provider-123', 'status' => 'SUCCEEDED', 'output' => ['https://sample.cloudfront.net/avatar.png']]),
             'sample.cloudfront.net/avatar.png' => Http::response($this->photo(), 200, ['Content-Type' => 'image/png'])]);
         $service = app(Avatars::class);
-        $manager = app(VideoAIManager::class);
-        (new ProcessLumiluAvatar($id))->handle($service, $manager);
-        (new ProcessLumiluAvatar($id))->handle($service, $manager);
+        $client = app(CharacterClient::class);
+        (new ProcessLumiluAvatar($id))->handle($service, $client);
+        (new ProcessLumiluAvatar($id))->handle($service, $client);
         $job = DB::table(Store::table('avatars'))->where('id', $id)->first();
         $this->assertSame('SUCCEEDED', $job->status);
         Storage::disk('lumilu')->assertMissing($job->photo_key);
         Storage::disk('lumilu')->assertExists($job->image_key);
-        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/text_to_image') && ! str_contains($r['promptText'], 'Luna') && $r['ratio'] === '1080:1440');
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/text_to_image') && ! str_contains($r['promptText'], 'Luna') && $r['ratio'] === '1080:1440' && str_contains($r['promptText'], '@base_image') && $r['referenceImages'][0]['uri'] === 'https://private.example.test/'.$job->photo_key && str_contains($r['promptText'], 'Identity fidelity is the highest priority'));
         $this->getJson(self::BASE.'/avatars/'.$id, ['X-Lumilu-Guest' => $token])->assertOk()->assertJsonStructure(['imageUrl']);
+    }
+
+    public function test_new_request_after_completion_uses_new_photo_instead_of_old_avatar(): void
+    {
+        $headers = ['X-Lumilu-Guest' => $this->guest()];
+        $body = $this->body();
+        $old = $this->postJson(self::BASE.'/avatars', $body, $headers)->assertOk()->json('id');
+        DB::table(Store::table('avatars'))->where('id', $old)->update(['status' => 'SUCCEEDED', 'image_key' => 'lumilu/avatars/old.png', 'created_at' => now()->subMinute()]);
+        $this->postJson(self::BASE.'/avatars', $body, $headers)->assertOk()->assertJsonPath('id', $old);
+        $newBody = array_replace($this->body(), ['name' => 'Sol', 'age' => 7]);
+        $new = $this->postJson(self::BASE.'/avatars', $newBody, $headers)->assertOk()->assertJsonPath('status', 'CREATING')->assertJsonMissingPath('imageUrl')->json('id');
+        $this->assertNotSame($old, $new);
+        $this->getJson(self::BASE.'/profile', $headers)->assertOk()->assertJsonPath('id', $new);
+        $this->postJson(self::BASE.'/avatars', $newBody, $headers)->assertOk()->assertJsonPath('id', $new);
+        Queue::assertPushed(ProcessLumiluAvatar::class, 2);
+        $auth = $this->family();
+        $this->postJson(self::BASE.'/claim', ['guestToken' => $headers['X-Lumilu-Guest']], ['Authorization' => 'Bearer '.$auth['accessToken']])->assertOk()->assertJsonPath('id', $new);
+        $this->assertSame(2, DB::table(Store::table('avatars'))->where('owner', 'family:'.DB::table(Store::table('families'))->first()->id)->count());
     }
 
     public function test_claim_profile_delete_and_owner_isolation(): void

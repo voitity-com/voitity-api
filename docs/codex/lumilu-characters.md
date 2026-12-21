@@ -1,0 +1,11 @@
+# Lumilu: fotos, parecido e idempotencia
+
+`ProcessLumiluAvatar` depende de `CharacterClient`. `CharacterManager` resuelve el adaptador Runway de Lumilu, que delega transporte y DTO en el servicio VideoAI existente. No hay claves en Unity ni un proveedor independiente. `CharacterPrompt` da prioridad a rasgos reconocibles de la única foto de referencia, con estilo 3D de animación familiar; no envía nombre, correo ni identificadores al prompt.
+
+El POST existente recibe `requestId` UUID. La migración aditiva guarda `request_id` e `input_hash` en el esquema `lumilu`. Repetir propietario/clave/contenido devuelve el mismo trabajo; cambiar contenido bajo la misma clave devuelve `REQUEST_CONFLICT` (409). Otra clave mientras existe un trabajo activo devuelve `AVATAR_IN_PROGRESS` (409). Tras completar, una clave nueva genera otro resultado dentro de las cuotas existentes. Antes se devolvía cualquier avatar anterior e ignoraba `requestId`, haciendo parecer que la IA no había utilizado la nueva fotografía.
+
+La asociación de invitado transfiere todas sus versiones privadas y devuelve la más reciente. El borrado de cuenta elimina todas. Los originales se borran tras éxito/fallo; los resultados siguen siendo privados. No se registran fotografías ni URL firmadas en las mediciones.
+
+La cola consulta cada 3 segundos y el cliente cada 2 (antes 8 y 5); esto reduce espera adicional para detectar finalización, no el tiempo de cómputo del proveedor. Se mantienen marcador contra facturación duplicada, bloqueo de propietario, cuotas y límite de 15 minutos. No se promete parecido exacto ni una duración fija.
+
+Pruebas: `php vendor/bin/phpunit --filter 'LumiluApiTest|CharacterAdapterTest|RunwayVideoAITest|VideoAIManagerTest'` desde `src/`. Usa SQLite en memoria, almacenamiento/HTTP falsos; incluye reemplazo, reintento, conflicto, aislamiento, asociación, referencia exacta, resolución del manager y fallo de proveedor.

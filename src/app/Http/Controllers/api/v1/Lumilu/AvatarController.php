@@ -62,11 +62,11 @@ final class AvatarController
             if ($avatars->latest($family->owner)) {
                 Store::fail('ACCOUNT_HAS_AVATAR', 409);
             }
-            $job = DB::table(Store::table('avatars'))->where('owner', $guest->owner)->where('status', '<>', 'FAILED')->lockForUpdate()->first();
+            $job = DB::table(Store::table('avatars'))->where('owner', $guest->owner)->where('status', '<>', 'FAILED')->orderByDesc('created_at')->lockForUpdate()->first();
             if (! $job) {
                 return response()->json(['status' => 'no_avatar']);
             }
-            DB::table(Store::table('avatars'))->where('id', $job->id)->update(['owner' => $family->owner, 'expires_at' => null]);
+            DB::table(Store::table('avatars'))->where('owner', $guest->owner)->update(['owner' => $family->owner, 'expires_at' => null]);
             DB::table(Store::table('sessions'))->where('token_hash', $guest->token_hash)->delete();
 
             return response()->json($avatars->public($avatars->own($family->owner, $job->id)));
