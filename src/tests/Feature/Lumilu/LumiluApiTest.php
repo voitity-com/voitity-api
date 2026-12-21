@@ -7,6 +7,8 @@ use App\Jobs\ProcessLumiluAvatar;
 use App\Jobs\SendLumiluCode;
 use App\Support\Lumilu\Avatars;
 use App\Support\Lumilu\Store;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -39,6 +41,14 @@ final class LumiluApiTest extends TestCase
         imagedestroy($image);
 
         return $bytes;
+    }
+
+    private function processAvatar(string $id, Avatars $service, CharacterClient $client): void
+    {
+        // CallQueuedHandler releases this lock before handle in a real worker.
+        $job = new ProcessLumiluAvatar($id);
+        app(UniqueLock::class)->release($job);
+        $job->handle($service, $client);
     }
 
     private function body(): array
@@ -124,8 +134,8 @@ final class LumiluApiTest extends TestCase
         DB::table(Store::table('avatars'))->where('id', $id)->update(['error' => null]);
         $service = app(Avatars::class);
         $client = app(CharacterClient::class);
-        (new ProcessLumiluAvatar($id))->handle($service, $client);
-        (new ProcessLumiluAvatar($id))->handle($service, $client);
+        $this->processAvatar($id, $service, $client);
+        $this->processAvatar($id, $service, $client);
         $job = DB::table(Store::table('avatars'))->where('id', $id)->first();
         $this->assertSame('SUCCEEDED', $job->status);
         Storage::disk('lumilu')->assertMissing($job->photo_key);
@@ -202,19 +212,20 @@ final class LumiluApiTest extends TestCase
         $service = app(Avatars::class);
         $client = app(CharacterClient::class);
         foreach (range(1, 3) as $step) {
-            (new ProcessLumiluAvatar($id))->handle($service, $client);
+            $this->processAvatar($id, $service, $client);
         }
         $job = DB::table(Store::table('avatars'))->where('id', $id)->first();
         $this->assertSame(2, $job->provider_attempts);
         $this->assertSame('CREATING', $job->status);
         Storage::disk('lumilu')->assertExists($job->photo_key);
         $this->getJson(self::BASE.'/avatars/'.$id, $headers)->assertOk()->assertJsonPath('phase', 'RETRYING')->assertJsonPath('error', '');
-        (new ProcessLumiluAvatar($id))->handle($service, $client);
+        $this->processAvatar($id, $service, $client);
         $this->getJson(self::BASE.'/avatars/'.$id, $headers)->assertOk()->assertJsonPath('status', 'FAILED');
-        (new ProcessLumiluAvatar($id))->handle($service, $client);
+        $this->processAvatar($id, $service, $client);
         Storage::disk('lumilu')->assertMissing($job->photo_key);
         Http::assertSentCount(4);
-        Queue::assertPushed(ProcessLumiluAvatar::class, 1);
+        Queue::assertPushed(ProcessLumiluAvatar::class, 4);
+        Queue::assertPushed(ProcessLumiluAvatar::class, fn ($job) => $job->id === $id && $job->delay === 3);
     }
 
     public function test_stale_queued_job_ends_in_visible_timeout_without_provider_or_original(): void
@@ -251,5 +262,45 @@ final class LumiluApiTest extends TestCase
         }
         $this->getJson(self::BASE.'/health', ['X-Forwarded-For' => '198.51.100.51'])->assertStatus(429);
         $this->getJson(self::BASE.'/health', ['X-Forwarded-For' => '198.51.100.52'])->assertOk();
+    }
+
+    public function test_long_generation_uses_fresh_deliveries_without_releasing_sqs_message(): void
+    {
+        $headers = ['X-Lumilu-Guest' => $this->guest()];
+        $id = $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertOk()->json('id');
+        $checks = 0;
+        $bytes = $this->photo();
+        Http::fake(function ($request) use (&$checks, $bytes) {
+            if (str_ends_with($request->url(), '/text_to_image')) {
+                return Http::response(['id' => 'long-task']);
+            }
+            if (str_ends_with($request->url(), '/tasks/long-task')) {
+                $checks++;
+                if ($checks === 1) {
+                    return Http::response(['error' => 'temporarily unavailable'], 503);
+                }
+
+                return Http::response($checks <= 30 ? ['status' => 'RUNNING'] : ['status' => 'SUCCEEDED', 'output' => ['https://sample.cloudfront.net/final.png']]);
+            }
+
+            return Http::response($bytes, 200, ['Content-Type' => 'image/png']);
+        });
+        $service = app(Avatars::class);
+        $client = app(CharacterClient::class);
+        $this->processAvatar($id, $service, $client);
+        for ($i = 0; $i < 30; $i++) {
+            $job = new ProcessLumiluAvatar($id);
+            app(UniqueLock::class)->release($job);
+            $delivery = \Mockery::mock(Job::class);
+            $delivery->shouldNotReceive('release');
+            $job->setJob($delivery);
+            $job->handle($service, $client);
+        }
+        Queue::assertPushed(ProcessLumiluAvatar::class, 32);
+        $this->getJson(self::BASE.'/avatars/'.$id, $headers)->assertOk()->assertJsonPath('status', 'CREATING');
+        $this->processAvatar($id, $service, $client);
+        $this->getJson(self::BASE.'/avatars/'.$id, $headers)->assertOk()->assertJsonPath('status', 'SUCCEEDED');
+        $this->assertSame(1, DB::table(Store::table('avatars'))->where('id', $id)->value('provider_attempts'));
+        Queue::assertPushed(ProcessLumiluAvatar::class, fn ($job) => $job->id === $id && $job->delay === 3 && $job->queue === config('queue.workloads.media'));
     }
 }

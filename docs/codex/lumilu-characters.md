@@ -29,3 +29,9 @@ Las pruebas con foto ficticia realista reprodujeron fallos internos de Gen-4. Lu
 Se confirmó en producción que la cuota de 5 fotos se había reservado contra una IP privada del ALB, compartida entre familias. `ClientAddress` recorre X-Forwarded-For desde la derecha únicamente cuando REMOTE_ADDR pertenece a las subredes confiables del ALB. La regla de ingreso de las instancias permite HTTP sólo desde su grupo de seguridad. Las cabeceras desde un cliente directo no se aceptan, y un prefijo falsificado no sustituye al origen que añade el ALB.
 
 Todas las cuotas Lumilu (sesión, autenticación, fotos y consultas 120/minuto) usan ese cálculo. No se cambia la configuración global de proxies ni el comportamiento de otros productos. `LUMILU_TRUSTED_PROXY_CIDRS` permite adaptar las redes al cambiar de infraestructura; no debe usarse `*`. Las pruebas incluyen IPv6, prefijos falsos, remitentes no confiables, cabeceras inválidas, aislamiento de cuota entre familias y límite de consultas por cliente.
+
+## Consultas de generaciones largas y SQS
+
+La cola media tiene redrive tras 25 recepciones. Reutilizar su mensaje con `release(3)` para cada consulta enviaba una generación larga a DLQ aunque Runway terminara correctamente. Ahora una consulta pendiente finaliza bien y agenda otro mensaje con el mismo UUID lógico y retraso de 3 segundos. `ShouldBeUniqueUntilProcessing` evita duplicar consultas pendientes y `WithoutOverlapping` usa el almacén compartido de caché (database en producción). Se mantienen marcador antes de la creación, máximo de dos intentos de proveedor y límite lógico de 15 minutos.
+
+Una prueba supera 30 consultas pendientes, incluye un 503 de consulta y termina correctamente con una sola creación de proveedor, sin liberar/reutilizar el mensaje de SQS. No se incrementa maxReceiveCount ni se altera ninguna cola compartida de BigMelo.
