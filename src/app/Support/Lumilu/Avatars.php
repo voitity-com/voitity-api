@@ -17,7 +17,7 @@ final class Avatars
 
     public function public(object $job): array
     {
-        $result = ['id' => $job->id, 'status' => $job->status, 'profile' => json_decode($job->profile, true), 'error' => $job->error ?? ''];
+        $result = ['id' => $job->id, 'status' => $job->status, 'profile' => json_decode($job->profile, true), 'error' => $job->status === Status::Failed->value ? ($job->error ?? 'GENERATION_FAILED') : ''];
         if ($job->image_key) {
             $result['imageUrl'] = $this->disk()->temporaryUrl($job->image_key, now()->addMinutes(15));
         }

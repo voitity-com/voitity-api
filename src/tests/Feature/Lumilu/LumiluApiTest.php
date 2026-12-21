@@ -118,6 +118,9 @@ final class LumiluApiTest extends TestCase
         Http::fake(['api.dev.runwayml.com/v1/text_to_image' => Http::response(['id' => 'provider-123', 'status' => 'PENDING']),
             'api.dev.runwayml.com/v1/tasks/provider-123' => Http::response(['id' => 'provider-123', 'status' => 'SUCCEEDED', 'output' => ['https://sample.cloudfront.net/avatar.png']]),
             'sample.cloudfront.net/avatar.png' => Http::response($this->photo(), 200, ['Content-Type' => 'image/png'])]);
+        DB::table(Store::table('avatars'))->where('id', $id)->update(['error' => 'PROVIDER_STARTING']);
+        $this->getJson(self::BASE.'/avatars/'.$id, ['X-Lumilu-Guest' => $token])->assertOk()->assertJsonPath('status', 'CREATING')->assertJsonPath('error', '');
+        DB::table(Store::table('avatars'))->where('id', $id)->update(['error' => null]);
         $service = app(Avatars::class);
         $client = app(CharacterClient::class);
         (new ProcessLumiluAvatar($id))->handle($service, $client);
