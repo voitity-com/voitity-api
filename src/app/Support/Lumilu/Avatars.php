@@ -53,15 +53,25 @@ final class Avatars
         if (strlen($bytes) > 2 * 1024 * 1024) {
             Store::fail('PHOTO_TOO_LARGE', 413);
         }
-        $job = DB::transaction(function () use ($session, $body, $ip, $bytes, $info) {
+        $profile = array_intersect_key($body, array_flip(['name', 'age', 'size', 'gender']));
+        $inputHash = hash('sha256', $bytes.json_encode($profile));
+        $job = DB::transaction(function () use ($session, $body, $ip, $bytes, $info, $profile, $inputHash) {
             // Serialize per family or guest so retries cannot launch duplicate paid jobs.
             if ($session->family_id) {
                 DB::table(Store::table('families'))->where('id', $session->family_id)->lockForUpdate()->first();
             } else {
                 DB::table(Store::table('sessions'))->where('token_hash', $session->token_hash)->lockForUpdate()->first();
             }
-            if ($existing = $this->latest($session->owner)) {
+            $existing = DB::table(Store::table('avatars'))->where('owner', $session->owner)->where('request_id', $body['requestId'])->first();
+            if ($existing) {
+                if (! hash_equals($existing->input_hash, $inputHash)) {
+                    Store::fail('REQUEST_CONFLICT', 409);
+                }
+
                 return $existing;
+            }
+            if (DB::table(Store::table('avatars'))->where('owner', $session->owner)->where('status', Status::Creating->value)->exists()) {
+                Store::fail('AVATAR_IN_PROGRESS', 409);
             }
             Store::reserve('avatar-owner:'.$session->owner, 3);
             Store::reserve('avatar-ip:'.$ip, 5);
@@ -69,7 +79,7 @@ final class Avatars
             $id = (string) Str::uuid();
             $key = 'lumilu/photos/'.$id.($info['mime'] === 'image/png' ? '.png' : '.jpg');
             $this->disk()->put($key, $bytes, ['visibility' => 'private', 'ContentType' => $info['mime']]);
-            DB::table(Store::table('avatars'))->insert(['id' => $id, 'owner' => $session->owner, 'profile' => json_encode(array_intersect_key($body, array_flip(['name', 'age', 'size', 'gender']))), 'status' => Status::Creating->value, 'photo_key' => $key, 'created_at' => now(), 'updated_at' => now(), 'expires_at' => $session->family_id ? null : now()->addDays(30)]);
+            DB::table(Store::table('avatars'))->insert(['id' => $id, 'owner' => $session->owner, 'profile' => json_encode($profile), 'request_id' => $body['requestId'], 'input_hash' => $inputHash, 'status' => Status::Creating->value, 'photo_key' => $key, 'created_at' => now(), 'updated_at' => now(), 'expires_at' => $session->family_id ? null : now()->addDays(30)]);
             ProcessLumiluAvatar::dispatch($id)->afterCommit();
 
             return $this->own($session->owner, $id);

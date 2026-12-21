@@ -2,7 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Classes\VideoAIService\VideoAIManager;
+use App\Classes\LumiluCharacter\CharacterClient;
 use App\Enums\LumiluAvatarStatus as Status;
 use App\Support\Lumilu\Avatars;
 use App\Support\Lumilu\Store;
@@ -17,7 +17,7 @@ final class ProcessLumiluAvatar implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 120;
+    public int $tries = 360;
 
     public int $timeout = 90;
 
@@ -28,7 +28,7 @@ final class ProcessLumiluAvatar implements ShouldQueue
         return [(new WithoutOverlapping('lumilu-avatar:'.$this->id))->releaseAfter(10)->expireAfter(120)];
     }
 
-    public function handle(Avatars $avatars, VideoAIManager $manager): void
+    public function handle(Avatars $avatars, CharacterClient $client): void
     {
         $job = DB::table(Store::table('avatars'))->where('id', $this->id)->first();
         if (! $job || $job->status !== Status::Creating->value) {
@@ -39,11 +39,8 @@ final class ProcessLumiluAvatar implements ShouldQueue
 
             return;
         }
-        $client = $manager->driver('runway');
         if (! $job->provider_id) {
             $profile = json_decode($job->profile, true);
-            $tag = config('videoai.drivers.runway.reference_image_tag', 'base_image');
-            $prompt = 'Create one full-body original 3D animated-storybook child character based on @'.$tag.'. Preserve the reference face identity, skin tone, hair and features. Parent-selected '.$profile['age'].'-year-old '.$profile['gender'].' with '.$profile['size'].' stylized body proportions. Head to bare feet fully visible, cozy navy pajamas with cream piping and one golden star, warm smile, kind eyes, soft plush materials, cinematic family-film rendering. Centered on dark navy #111e38 with soft lavender and golden rim light. No text, watermark, book or furniture. Only one child. An illustration, not a photograph.';
             // Persist a start marker before the external call. Retried ambiguous requests must not bill twice.
             if ($job->error === 'PROVIDER_STARTING') {
                 $avatars->fail($this->id);
@@ -51,25 +48,25 @@ final class ProcessLumiluAvatar implements ShouldQueue
                 return;
             }
             DB::table(Store::table('avatars'))->where('id', $this->id)->update(['error' => 'PROVIDER_STARTING', 'updated_at' => now()]);
-            $result = $client->createImage($avatars->disk()->temporaryUrl($job->photo_key, now()->addMinutes(15)), $prompt, '1080:1440');
+            $result = $client->create($avatars->disk()->temporaryUrl($job->photo_key, now()->addMinutes(15)), $profile);
             if ($result->isFailed() || ! $result->id) {
                 $avatars->fail($this->id);
 
                 return;
             }
             DB::table(Store::table('avatars'))->where('id', $this->id)->update(['provider_id' => $result->id, 'error' => null, 'updated_at' => now()]);
-            $this->release(8);
+            $this->release(3);
 
             return;
         }
-        $result = $client->getImage($job->provider_id);
+        $result = $client->get($job->provider_id);
         if ($result->isFailed()) {
             $avatars->fail($this->id);
 
             return;
         }
         if (! $result->isSuccessful()) {
-            $this->release(8);
+            $this->release(3);
 
             return;
         }

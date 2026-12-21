@@ -6,6 +6,7 @@ use App\Providers\ChatAIServiceProvider;
 use App\Providers\ConversationInsightsServiceProvider;
 use App\Providers\EmbeddingServiceProvider;
 use App\Providers\EventServiceProvider;
+use App\Providers\LumiluCharacterServiceProvider;
 use App\Providers\PaymentServiceProvider;
 use App\Providers\ProfileDomainServiceProvider;
 use App\Providers\ProfileKnowledgeAIServiceProvider;
@@ -17,6 +18,7 @@ use App\Providers\YouTubeServiceProvider;
 
 return [
     AppServiceProvider::class,
+    LumiluCharacterServiceProvider::class,
     AvatarImageValidationServiceProvider::class,
     EventServiceProvider::class,
     ChatAIServiceProvider::class,
