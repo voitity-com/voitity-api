@@ -12,11 +12,11 @@ final class CharacterPrompt
             'small' => 'short', 'large' => 'tall', default => 'medium-height'
         };
 
-        return 'Use @'.$tag.' as the sole identity reference. Transform this SAME recognizable child into an original Pixar-inspired 3D family-animation character. '
-            .'Identity fidelity is the highest priority: preserve skin tone, face outline, eye color and spacing, brows, nose, lips, ears, freckles, hair color, texture, length and hairstyle. '
-            .'Stylize materials and lighting while keeping their individual facial proportions recognizable. '
-            .'Parent-selected age '.$age.', '.$gender.', '.$size.' child proportions. One child, centered full body from head to feet, front three-quarter standing pose, unobstructed face and gentle smile. '
-            .'Cozy navy pajamas, cream piping, one gold star, soft dimensional materials, warm cinematic light and subtle lavender rim light. '
-            .'Plain dark navy #111e38 background, clean composition without text, logos, furniture or other people. An illustration, not a photograph.';
+        return 'Use @'.$tag.' as the sole identity reference for the child. Create an original Pixar-inspired stylized 3D family-animation character, visibly animated rather than photographic. '
+            .'Preserve recognizable skin tone, face outline, eye color, brows, nose, smile, hair color, length and hairstyle. '
+            .'Use a slightly oversized rounded head, large expressive eyes, soft rounded cheeks, sculpted hair and smooth shaded skin, like a polished animated movie character. '
+            .'Parent-selected age '.$age.', '.$gender.', '.$size.' child proportions. One child standing, centered full body with both feet visible, front three-quarter pose, face clear and smiling. '
+            .'Cozy navy pajamas with cream piping and one gold star. Soft dimensional fabric, warm cinematic lighting, lavender rim light. '
+            .'Plain dark navy background. No text, logos, furniture or other people.';
     }
 }

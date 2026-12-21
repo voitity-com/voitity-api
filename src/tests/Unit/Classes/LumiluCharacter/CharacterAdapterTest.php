@@ -9,6 +9,7 @@ use App\Classes\LumiluCharacter\CharacterPrompt;
 use App\Classes\LumiluCharacter\Runway\RunwayCharacterClient;
 use App\Classes\VideoAIService\AiImage;
 use App\Classes\VideoAIService\VideoAIClient;
+use App\Classes\VideoAIService\VideoAIManager;
 use Illuminate\Support\Facades\Http;
 use Mockery;
 use Tests\TestCase;
@@ -30,7 +31,7 @@ final class CharacterAdapterTest extends TestCase
     {
         $client = Mockery::mock(VideoAIClient::class);
         $result = new AiImage(id: 'new-character', status: 'pending');
-        $client->shouldReceive('createImage')->once()->with('https://private.test/exact-upload.jpg', Mockery::on(fn ($prompt) => str_contains($prompt, '@source_child') && str_contains($prompt, 'sole identity reference') && str_contains($prompt, 'skin tone') && ! str_contains($prompt, 'SensitiveName')), '1080:1440')->andReturn($result);
+        $client->shouldReceive('createImage')->once()->with('https://private.test/exact-upload.jpg', Mockery::on(fn ($prompt) => str_contains($prompt, '@source_child') && str_contains($prompt, 'sole identity reference') && str_contains($prompt, 'skin tone') && ! str_contains($prompt, 'SensitiveName')), '1440:1920')->andReturn($result);
         $client->shouldReceive('getImage')->once()->with('new-character')->andReturn($result);
         config(['videoai.drivers.runway.reference_image_tag' => 'source_child']);
         $adapter = new RunwayCharacterClient($client, new CharacterPrompt);
@@ -73,6 +74,18 @@ final class CharacterAdapterTest extends TestCase
         $this->assertSame('existing-task', $result->id);
         $this->assertFalse($result->retryable);
         $this->assertSame([], $result->response);
+    }
+
+    public function test_lumilu_photo_model_does_not_change_bigmelo_model(): void
+    {
+        config(['videoai.drivers.runway.api_key' => 'test-key', 'videoai.drivers.runway.image_model' => 'gen4_image']);
+        Http::preventStrayRequests();
+        Http::fake(['api.dev.runwayml.com/*' => Http::response(['id' => 'task'])]);
+        app(CharacterClient::class)->create('https://private.test/child.jpg', ['age' => 6, 'gender' => 'boy', 'size' => 'medium']);
+        app(VideoAIManager::class)->driver('runway')->createImage('https://private.test/other.jpg', 'Other product');
+        Http::assertSent(fn ($r) => $r['model'] === 'gpt_image_2' && $r['ratio'] === '1440:1920' && $r['referenceImages'][0]['uri'] === 'https://private.test/child.jpg');
+        Http::assertSent(fn ($r) => $r['model'] === 'gen4_image' && $r['referenceImages'][0]['uri'] === 'https://private.test/other.jpg');
+        $this->assertSame('gen4_image', config('videoai.drivers.runway.image_model'));
     }
 
     public function test_only_internal_output_failures_allow_another_generation(): void

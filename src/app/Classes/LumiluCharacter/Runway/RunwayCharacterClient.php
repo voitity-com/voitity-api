@@ -10,11 +10,11 @@ use App\Classes\VideoAIService\VideoAIClient;
 
 final class RunwayCharacterClient implements CharacterClient
 {
-    public function __construct(private readonly VideoAIClient $images, private readonly CharacterPrompt $prompt) {}
+    public function __construct(private readonly VideoAIClient $images, private readonly CharacterPrompt $prompt, private readonly string $ratio = '1440:1920') {}
 
     public function create(string $photoUrl, array $profile): CharacterImage
     {
-        return $this->normalize($this->images->createImage($photoUrl, $this->prompt->build($profile, config('videoai.drivers.runway.reference_image_tag', 'base_image')), '1080:1440'));
+        return $this->normalize($this->images->createImage($photoUrl, $this->prompt->build($profile, config('videoai.drivers.runway.reference_image_tag', 'base_image')), $this->ratio));
     }
 
     public function get(string $id): CharacterImage
