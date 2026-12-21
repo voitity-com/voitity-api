@@ -12,12 +12,11 @@ final class CharacterPrompt
             'small' => 'short', 'large' => 'tall', default => 'medium-height'
         };
 
-        return 'Transform the ONE child shown in @'.$tag.' into that SAME recognizable child as an original Pixar-inspired 3D family-animation character. '
-            .'The uploaded photograph is the sole identity reference, not a style example. Identity fidelity is the highest priority. '
-            .'Keep their actual skin tone, face outline, eye color and spacing, eyebrow shape, nose, lips, ears, freckles, hair color, texture, length and hairstyle. '
-            .'Stylize surfaces and lighting, not ethnicity or identity. Do not substitute a generic cute child, a different face, different hair or oversized generic eyes. '
-            .'Parent-selected age '.$age.', '.$gender.', '.$size.' child body proportions. Show a clear unobstructed face and the whole body, head to feet, front three-quarter standing pose, gentle natural smile. '
-            .'Cozy navy pajamas with cream piping and one small gold star; soft dimensional materials, expressive but recognizable features, cinematic warm light, restrained lavender rim light. '
-            .'Plain dark navy #111e38 background. Only one child, no text, no names, no logos, no book, furniture, moon, other people or copied background objects. This is a stylized illustration, not a photograph.';
+        return 'Use @'.$tag.' as the sole identity reference. Transform this SAME recognizable child into an original Pixar-inspired 3D family-animation character. '
+            .'Identity fidelity is the highest priority: preserve skin tone, face outline, eye color and spacing, brows, nose, lips, ears, freckles, hair color, texture, length and hairstyle. '
+            .'Stylize materials and lighting while keeping their individual facial proportions recognizable. '
+            .'Parent-selected age '.$age.', '.$gender.', '.$size.' child proportions. One child, centered full body from head to feet, front three-quarter standing pose, unobstructed face and gentle smile. '
+            .'Cozy navy pajamas, cream piping, one gold star, soft dimensional materials, warm cinematic light and subtle lavender rim light. '
+            .'Plain dark navy #111e38 background, clean composition without text, logos, furniture or other people. An illustration, not a photograph.';
     }
 }
