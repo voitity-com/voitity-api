@@ -37,6 +37,20 @@ final class CharacterAdapterTest extends TestCase
         $this->assertSame($result, $adapter->get('new-character'));
     }
 
+    public function test_prompt_fits_runway_contract_for_every_supported_profile(): void
+    {
+        $builder = new CharacterPrompt;
+        foreach (range(1, 12) as $age) {
+            foreach (['small', 'medium', 'large'] as $size) {
+                foreach (['boy', 'girl'] as $gender) {
+                    $prompt = $builder->build(compact('age', 'size', 'gender'), 'reference_child1');
+                    $this->assertLessThanOrEqual(1000, strlen($prompt));
+                    $this->assertStringContainsString('@reference_child1', $prompt);
+                }
+            }
+        }
+    }
+
     public function test_provider_errors_remain_normalized_and_private(): void
     {
         config(['videoai.drivers.runway.api_key' => 'test-key']);
