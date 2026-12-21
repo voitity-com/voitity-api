@@ -227,4 +227,29 @@ final class LumiluApiTest extends TestCase
         Storage::disk('lumilu')->assertMissing($job->photo_key);
         Http::assertNothingSent();
     }
+
+    public function test_families_behind_same_load_balancer_do_not_share_ip_quota(): void
+    {
+        $this->withServerVariables(['REMOTE_ADDR' => '172.31.6.26']);
+        $one = ['X-Forwarded-For' => '198.51.100.41'];
+        for ($i = 0; $i < 5; $i++) {
+            $token = $this->postJson(self::BASE.'/session', [], $one)->assertOk()->json('guestToken');
+            $this->postJson(self::BASE.'/avatars', $this->body(), $one + ['X-Lumilu-Guest' => $token])->assertOk();
+        }
+        $token = $this->postJson(self::BASE.'/session', [], $one)->assertOk()->json('guestToken');
+        $body = $this->body();
+        $this->postJson(self::BASE.'/avatars', $body, $one + ['X-Lumilu-Guest' => $token])->assertStatus(429);
+        $this->postJson(self::BASE.'/avatars', $body, ['X-Forwarded-For' => '198.51.100.42', 'X-Lumilu-Guest' => $token])->assertOk();
+        Queue::assertPushed(ProcessLumiluAvatar::class, 6);
+    }
+
+    public function test_polling_throttle_is_per_client_and_rejects_excess_requests(): void
+    {
+        $this->withServerVariables(['REMOTE_ADDR' => '172.31.6.26']);
+        for ($i = 0; $i < 120; $i++) {
+            $this->getJson(self::BASE.'/health', ['X-Forwarded-For' => '198.51.100.51'])->assertOk();
+        }
+        $this->getJson(self::BASE.'/health', ['X-Forwarded-For' => '198.51.100.51'])->assertStatus(429);
+        $this->getJson(self::BASE.'/health', ['X-Forwarded-For' => '198.51.100.52'])->assertOk();
+    }
 }
