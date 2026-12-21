@@ -11,3 +11,11 @@ La cola consulta cada 3 segundos y el cliente cada 2 (antes 8 y 5); esto reduce 
 Pruebas: `php vendor/bin/phpunit --filter 'LumiluApiTest|CharacterAdapterTest|RunwayVideoAITest|VideoAIManagerTest'` desde `src/`. Usa SQLite en memoria, almacenamiento/HTTP falsos; incluye reemplazo, reintento, conflicto, aislamiento, asociación, referencia exacta, resolución del manager y fallo de proveedor.
 
 La generación se dirige a `queue.workloads.media`, igual que otros trabajos de imágenes. La cola general se atendía detrás de chat; su long poll SQS de 20 segundos podía retrasar cada consulta. En desarrollo, consumir `php artisan queue:work --queue=media,default` (o el nombre configurado). El prompt está limitado a 1000 caracteres por contrato Gen-4 y se prueba para todos los perfiles admitidos.
+
+## Recuperación y visibilidad de trabajos
+
+`GET /avatars/latest` permite reconciliar una respuesta de creación perdida, incluyendo intentos fallidos; `/profile` conserva su contrato y permite recuperar el personaje anterior válido. Las respuestas añaden `phase` y `elapsedSeconds`. Un 409 `AVATAR_IN_PROGRESS` incluye el trabajo activo del mismo propietario para volver a él sin subir otra foto ni facturar de nuevo. Las consultas de trabajos pendientes de más de 15 minutos finalizan con `GENERATION_TIMEOUT` y borran el original.
+
+`CharacterImage` normaliza la salida del proveedor. Un error de transporte al consultar no equivale a un fallo terminal de la tarea pagada. Sólo los fallos documentados `INTERNAL.BAD_OUTPUT.*` permiten un segundo intento, conservando foto, UUID y cuota; la migración aditiva `provider_attempts` impide un tercer intento. Los fallos `SAFETY.*` son terminales y nunca se reintentan. Marcador previo a la llamada evita duplicación por respuestas ambiguas. No se registran fotos, nombres, credenciales ni enlaces privados.
+
+Referencia de clasificación: https://docs.dev.runwayml.com/errors/task-failures/

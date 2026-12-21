@@ -180,4 +180,51 @@ final class LumiluApiTest extends TestCase
         }
         $this->getJson(self::BASE.'/health')->assertOk()->assertJsonPath('storiesPlayable', false)->assertJsonPath('subscriptionsEnabled', false);
     }
+
+    public function test_pending_job_is_discoverable_and_a_lost_post_can_recover_even_failure(): void
+    {
+        $headers = ['X-Lumilu-Guest' => $this->guest()];
+        $id = $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertOk()->assertJsonPath('phase', 'QUEUED')->json('id');
+        $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertStatus(409)->assertJsonPath('id', $id)->assertJsonPath('status', 'CREATING');
+        $this->getJson(self::BASE.'/avatars/latest', $headers)->assertOk()->assertJsonPath('id', $id);
+        app(Avatars::class)->fail($id);
+        $this->getJson(self::BASE.'/avatars/latest', $headers)->assertOk()->assertJsonPath('id', $id)->assertJsonPath('status', 'FAILED')->assertJsonPath('error', 'GENERATION_FAILED')->assertJsonMissingPath('imageUrl');
+        $this->getJson(self::BASE.'/avatars/latest', ['X-Lumilu-Guest' => $this->guest()])->assertOk()->assertJsonPath('status', 'empty')->assertJsonMissingPath('id');
+        Queue::assertPushed(ProcessLumiluAvatar::class, 1);
+    }
+
+    public function test_internal_output_failure_retries_once_and_preserves_original_until_terminal(): void
+    {
+        $headers = ['X-Lumilu-Guest' => $this->guest()];
+        $id = $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertOk()->json('id');
+        Http::fake(['api.dev.runwayml.com/v1/text_to_image' => Http::sequence()->push(['id' => 'attempt-1'])->push(['id' => 'attempt-2']),
+            'api.dev.runwayml.com/v1/tasks/*' => Http::response(['status' => 'FAILED', 'failureCode' => 'INTERNAL.BAD_OUTPUT.CODE01'])]);
+        $service = app(Avatars::class);
+        $client = app(CharacterClient::class);
+        foreach (range(1, 3) as $step) {
+            (new ProcessLumiluAvatar($id))->handle($service, $client);
+        }
+        $job = DB::table(Store::table('avatars'))->where('id', $id)->first();
+        $this->assertSame(2, $job->provider_attempts);
+        $this->assertSame('CREATING', $job->status);
+        Storage::disk('lumilu')->assertExists($job->photo_key);
+        $this->getJson(self::BASE.'/avatars/'.$id, $headers)->assertOk()->assertJsonPath('phase', 'RETRYING')->assertJsonPath('error', '');
+        (new ProcessLumiluAvatar($id))->handle($service, $client);
+        $this->getJson(self::BASE.'/avatars/'.$id, $headers)->assertOk()->assertJsonPath('status', 'FAILED');
+        (new ProcessLumiluAvatar($id))->handle($service, $client);
+        Storage::disk('lumilu')->assertMissing($job->photo_key);
+        Http::assertSentCount(4);
+        Queue::assertPushed(ProcessLumiluAvatar::class, 1);
+    }
+
+    public function test_stale_queued_job_ends_in_visible_timeout_without_provider_or_original(): void
+    {
+        $headers = ['X-Lumilu-Guest' => $this->guest()];
+        $id = $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertOk()->json('id');
+        $job = DB::table(Store::table('avatars'))->where('id', $id)->first();
+        DB::table(Store::table('avatars'))->where('id', $id)->update(['created_at' => now()->subMinutes(16)]);
+        $this->getJson(self::BASE.'/avatars/'.$id, $headers)->assertOk()->assertJsonPath('status', 'FAILED')->assertJsonPath('error', 'GENERATION_TIMEOUT');
+        Storage::disk('lumilu')->assertMissing($job->photo_key);
+        Http::assertNothingSent();
+    }
 }

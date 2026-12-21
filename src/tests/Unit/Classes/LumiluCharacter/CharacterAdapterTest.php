@@ -3,6 +3,7 @@
 namespace Tests\Unit\Classes\LumiluCharacter;
 
 use App\Classes\LumiluCharacter\CharacterClient;
+use App\Classes\LumiluCharacter\CharacterImage;
 use App\Classes\LumiluCharacter\CharacterManager;
 use App\Classes\LumiluCharacter\CharacterPrompt;
 use App\Classes\LumiluCharacter\Runway\RunwayCharacterClient;
@@ -33,8 +34,10 @@ final class CharacterAdapterTest extends TestCase
         $client->shouldReceive('getImage')->once()->with('new-character')->andReturn($result);
         config(['videoai.drivers.runway.reference_image_tag' => 'source_child']);
         $adapter = new RunwayCharacterClient($client, new CharacterPrompt);
-        $this->assertSame($result, $adapter->create('https://private.test/exact-upload.jpg', ['name' => 'SensitiveName', 'age' => 6, 'gender' => 'girl', 'size' => 'small']));
-        $this->assertSame($result, $adapter->get('new-character'));
+        $created = $adapter->create('https://private.test/exact-upload.jpg', ['name' => 'SensitiveName', 'age' => 6, 'gender' => 'girl', 'size' => 'small']);
+        $this->assertInstanceOf(CharacterImage::class, $created);
+        $this->assertSame('new-character', $created->id);
+        $this->assertTrue($adapter->get('new-character')->isPending());
     }
 
     public function test_prompt_fits_runway_contract_for_every_supported_profile(): void
@@ -59,5 +62,29 @@ final class CharacterAdapterTest extends TestCase
         $result = app(CharacterClient::class)->create('https://private.test/selected.jpg', ['age' => 5, 'gender' => 'boy', 'size' => 'medium']);
         $this->assertTrue($result->isFailed());
         $this->assertNull($result->getOutputUrl());
+    }
+
+    public function test_query_transport_failure_does_not_destroy_running_task(): void
+    {
+        $images = Mockery::mock(VideoAIClient::class);
+        $images->shouldReceive('getImage')->once()->with('existing-task')->andReturn(new AiImage(id: 'existing-task', status: 'error', response: ['error' => 'network timeout']));
+        $result = (new RunwayCharacterClient($images, new CharacterPrompt))->get('existing-task');
+        $this->assertTrue($result->isPending());
+        $this->assertSame('existing-task', $result->id);
+        $this->assertFalse($result->retryable);
+        $this->assertSame([], $result->response);
+    }
+
+    public function test_only_internal_output_failures_allow_another_generation(): void
+    {
+        foreach (['INTERNAL.BAD_OUTPUT.CODE01' => true, 'SAFETY.INPUT.IMAGE' => false, 'SAFETY.OUTPUT' => false, 'INPUT_PREPROCESSING.IMAGE' => false] as $code => $retryable) {
+            $images = Mockery::mock(VideoAIClient::class);
+            $images->shouldReceive('getImage')->once()->andReturn(new AiImage(status: 'failed', response: ['status' => 'FAILED', 'failureCode' => $code]));
+            $result = (new RunwayCharacterClient($images, new CharacterPrompt))->get('task');
+            $this->assertTrue($result->isFailed());
+            $this->assertSame($retryable, $result->retryable);
+            $this->assertSame(str_starts_with($code, 'SAFETY.') ? 'PHOTO_NOT_ACCEPTED' : 'GENERATION_FAILED', $result->errorCode);
+            $this->assertSame([], $result->response);
+        }
     }
 }

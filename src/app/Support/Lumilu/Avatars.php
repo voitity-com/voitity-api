@@ -4,7 +4,9 @@ namespace App\Support\Lumilu;
 
 use App\Enums\LumiluAvatarStatus as Status;
 use App\Jobs\ProcessLumiluAvatar;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -18,6 +20,12 @@ final class Avatars
     public function public(object $job): array
     {
         $result = ['id' => $job->id, 'status' => $job->status, 'profile' => json_decode($job->profile, true), 'error' => $job->status === Status::Failed->value ? ($job->error ?? 'GENERATION_FAILED') : ''];
+        $result['phase'] = match ($job->status) {
+            Status::Succeeded->value => 'READY',
+            Status::Failed->value => 'FAILED',
+            default => $job->provider_attempts > 1 ? 'RETRYING' : ($job->provider_id ? 'GENERATING' : 'QUEUED'),
+        };
+        $result['elapsedSeconds'] = (int) now()->diffInSeconds($job->created_at, true);
         if ($job->image_key) {
             $result['imageUrl'] = $this->disk()->temporaryUrl($job->image_key, now()->addMinutes(15));
         }
@@ -31,6 +39,10 @@ final class Avatars
         if (! $job || ($job->expires_at && now()->isAfter($job->expires_at))) {
             Store::fail('AVATAR_NOT_FOUND', 404);
         }
+        if ($job->status === Status::Creating->value && now()->diffInSeconds($job->created_at, true) > 900) {
+            $this->fail($id, 'GENERATION_TIMEOUT');
+            $job = DB::table(Store::table('avatars'))->where('id', $id)->where('owner', $owner)->first();
+        }
 
         return $job;
     }
@@ -38,6 +50,11 @@ final class Avatars
     public function latest(string $owner): ?object
     {
         return DB::table(Store::table('avatars'))->where('owner', $owner)->where('status', '<>', Status::Failed->value)->orderByDesc('created_at')->first();
+    }
+
+    public function latestAttempt(string $owner): ?object
+    {
+        return DB::table(Store::table('avatars'))->where('owner', $owner)->orderByDesc('created_at')->orderByDesc('id')->first();
     }
 
     public function create(object $session, array $body, string $ip): array
@@ -70,8 +87,12 @@ final class Avatars
 
                 return $existing;
             }
-            if (DB::table(Store::table('avatars'))->where('owner', $session->owner)->where('status', Status::Creating->value)->exists()) {
-                Store::fail('AVATAR_IN_PROGRESS', 409);
+            $active = DB::table(Store::table('avatars'))->where('owner', $session->owner)->where('status', Status::Creating->value)->first();
+            if ($active) {
+                $active = $this->own($session->owner, $active->id);
+                if ($active->status === Status::Creating->value) {
+                    throw new HttpResponseException(response()->json(array_replace($this->public($active), ['error' => 'AVATAR_IN_PROGRESS']), 409)->header('Cache-Control', 'no-store'));
+                }
             }
             Store::reserve('avatar-owner:'.$session->owner, 3);
             Store::reserve('avatar-ip:'.$ip, 5);
@@ -94,13 +115,14 @@ final class Avatars
         DB::table(Store::table('avatars'))->where('id', $job->id)->delete();
     }
 
-    public function fail(string $id): void
+    public function fail(string $id, string $error = 'GENERATION_FAILED'): void
     {
         $job = DB::table(Store::table('avatars'))->where('id', $id)->first();
         if (! $job || $job->status !== Status::Creating->value) {
             return;
         }
         $this->disk()->delete($job->photo_key);
-        DB::table(Store::table('avatars'))->where('id', $id)->where('status', Status::Creating->value)->update(['status' => Status::Failed->value, 'error' => 'GENERATION_FAILED', 'updated_at' => now()]);
+        DB::table(Store::table('avatars'))->where('id', $id)->where('status', Status::Creating->value)->update(['status' => Status::Failed->value, 'error' => $error, 'updated_at' => now()]);
+        Log::warning('Lumilu avatar failed', ['avatar_id' => $id, 'reason' => $error, 'provider_started' => (bool) $job->provider_id]);
     }
 }

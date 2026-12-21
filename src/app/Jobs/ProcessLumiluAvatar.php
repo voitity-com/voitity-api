@@ -11,6 +11,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 final class ProcessLumiluAvatar implements ShouldQueue
@@ -38,7 +39,7 @@ final class ProcessLumiluAvatar implements ShouldQueue
             return;
         }
         if (now()->diffInSeconds($job->created_at, true) > 900) {
-            $avatars->fail($this->id);
+            $avatars->fail($this->id, 'GENERATION_TIMEOUT');
 
             return;
         }
@@ -50,10 +51,10 @@ final class ProcessLumiluAvatar implements ShouldQueue
 
                 return;
             }
-            DB::table(Store::table('avatars'))->where('id', $this->id)->update(['error' => 'PROVIDER_STARTING', 'updated_at' => now()]);
+            DB::table(Store::table('avatars'))->where('id', $this->id)->update(['error' => 'PROVIDER_STARTING', 'provider_attempts' => $job->provider_attempts + 1, 'updated_at' => now()]);
             $result = $client->create($avatars->disk()->temporaryUrl($job->photo_key, now()->addMinutes(15)), $profile);
             if ($result->isFailed() || ! $result->id) {
-                $avatars->fail($this->id);
+                $avatars->fail($this->id, $result->errorCode);
 
                 return;
             }
@@ -64,7 +65,14 @@ final class ProcessLumiluAvatar implements ShouldQueue
         }
         $result = $client->get($job->provider_id);
         if ($result->isFailed()) {
-            $avatars->fail($this->id);
+            if ($result->retryable && max(1, $job->provider_attempts) < 2) {
+                Log::notice('Lumilu avatar retrying internal output failure', ['avatar_id' => $this->id]);
+                DB::table(Store::table('avatars'))->where('id', $this->id)->where('status', Status::Creating->value)->update(['provider_id' => null, 'provider_attempts' => max(1, $job->provider_attempts), 'error' => null, 'updated_at' => now()]);
+                $this->release(5);
+
+                return;
+            }
+            $avatars->fail($this->id, $result->errorCode);
 
             return;
         }
