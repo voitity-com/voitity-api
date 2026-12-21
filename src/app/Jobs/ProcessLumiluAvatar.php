@@ -6,6 +6,7 @@ use App\Classes\LumiluCharacter\CharacterClient;
 use App\Enums\LumiluAvatarStatus as Status;
 use App\Support\Lumilu\Avatars;
 use App\Support\Lumilu\Store;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
@@ -14,13 +15,20 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
-final class ProcessLumiluAvatar implements ShouldQueue
+final class ProcessLumiluAvatar implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 
     public int $tries = 360;
 
     public int $timeout = 90;
+
+    public int $uniqueFor = 1200;
+
+    public function uniqueId(): string
+    {
+        return $this->id;
+    }
 
     public function __construct(public readonly string $id)
     {
@@ -59,7 +67,7 @@ final class ProcessLumiluAvatar implements ShouldQueue
                 return;
             }
             DB::table(Store::table('avatars'))->where('id', $this->id)->update(['provider_id' => $result->id, 'error' => null, 'updated_at' => now()]);
-            $this->release(3);
+            $this->schedulePoll();
 
             return;
         }
@@ -68,7 +76,7 @@ final class ProcessLumiluAvatar implements ShouldQueue
             if ($result->retryable && max(1, $job->provider_attempts) < 2) {
                 Log::notice('Lumilu avatar retrying internal output failure', ['avatar_id' => $this->id]);
                 DB::table(Store::table('avatars'))->where('id', $this->id)->where('status', Status::Creating->value)->update(['provider_id' => null, 'provider_attempts' => max(1, $job->provider_attempts), 'error' => null, 'updated_at' => now()]);
-                $this->release(5);
+                $this->schedulePoll(5);
 
                 return;
             }
@@ -77,7 +85,7 @@ final class ProcessLumiluAvatar implements ShouldQueue
             return;
         }
         if (! $result->isSuccessful()) {
-            $this->release(3);
+            $this->schedulePoll();
 
             return;
         }
@@ -141,5 +149,12 @@ final class ProcessLumiluAvatar implements ShouldQueue
     public function failed(?Throwable $error): void
     {
         app(Avatars::class)->fail($this->id);
+    }
+
+    private function schedulePoll(int $seconds = 3): void
+    {
+        // Pending is a successful check, not a failed SQS delivery. Releasing the
+        // same message exhausts maxReceiveCount and strands long-running images.
+        self::dispatch($this->id)->delay($seconds);
     }
 }
