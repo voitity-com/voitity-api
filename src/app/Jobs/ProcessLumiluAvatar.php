@@ -21,7 +21,10 @@ final class ProcessLumiluAvatar implements ShouldQueue
 
     public int $timeout = 90;
 
-    public function __construct(public readonly string $id) {}
+    public function __construct(public readonly string $id)
+    {
+        $this->onQueue((string) config('queue.workloads.media', 'media'));
+    }
 
     public function middleware(): array
     {

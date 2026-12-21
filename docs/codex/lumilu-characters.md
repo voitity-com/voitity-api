@@ -9,3 +9,5 @@ La asociación de invitado transfiere todas sus versiones privadas y devuelve la
 La cola consulta cada 3 segundos y el cliente cada 2 (antes 8 y 5); esto reduce espera adicional para detectar finalización, no el tiempo de cómputo del proveedor. Se mantienen marcador contra facturación duplicada, bloqueo de propietario, cuotas y límite de 15 minutos. No se promete parecido exacto ni una duración fija.
 
 Pruebas: `php vendor/bin/phpunit --filter 'LumiluApiTest|CharacterAdapterTest|RunwayVideoAITest|VideoAIManagerTest'` desde `src/`. Usa SQLite en memoria, almacenamiento/HTTP falsos; incluye reemplazo, reintento, conflicto, aislamiento, asociación, referencia exacta, resolución del manager y fallo de proveedor.
+
+La generación se dirige a `queue.workloads.media`, igual que otros trabajos de imágenes. La cola general se atendía detrás de chat; su long poll SQS de 20 segundos podía retrasar cada consulta. En desarrollo, consumir `php artisan queue:work --queue=media,default` (o el nombre configurado). El prompt está limitado a 1000 caracteres por contrato Gen-4 y se prueba para todos los perfiles admitidos.

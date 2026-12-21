@@ -105,6 +105,7 @@ final class LumiluApiTest extends TestCase
         $this->postJson(self::BASE.'/avatars', $this->body(), $headers)->assertStatus(409)->assertJsonPath('error', 'AVATAR_IN_PROGRESS');
         $this->postJson(self::BASE.'/avatars', array_replace($body, ['age' => 6]), $headers)->assertStatus(409)->assertJsonPath('error', 'REQUEST_CONFLICT');
         Queue::assertPushed(ProcessLumiluAvatar::class, 1);
+        Queue::assertPushed(ProcessLumiluAvatar::class, fn ($job) => $job->queue === config('queue.workloads.media'));
         $other = $this->guest();
         $this->getJson(self::BASE.'/avatars/'.$id, ['X-Lumilu-Guest' => $other])->assertNotFound();
         $this->assertDatabaseMissing(Store::table('sessions'), ['token_hash' => $token]);
