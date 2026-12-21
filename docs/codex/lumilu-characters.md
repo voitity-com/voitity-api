@@ -23,3 +23,9 @@ Referencia de clasificación: https://docs.dev.runwayml.com/errors/task-failures
 ## Modelo fotográfico propio de Lumilu
 
 Las pruebas con foto ficticia realista reprodujeron fallos internos de Gen-4. Lumilu usa ahora `gpt_image_2` a `1440:1920` mediante una instancia Runway propia configurada con las mismas credenciales del servicio existente. BigMelo conserva su modelo y configuración. El prompt prioriza una ilustración claramente animada con rasgos reconocibles. La resolución está validada contra el contrato real; `1024:1536` no está admitida por este endpoint. No hay cambio de proveedor ni claves en el cliente.
+
+## Cuotas detrás del balanceador
+
+Se confirmó en producción que la cuota de 5 fotos se había reservado contra una IP privada del ALB, compartida entre familias. `ClientAddress` recorre X-Forwarded-For desde la derecha únicamente cuando REMOTE_ADDR pertenece a las subredes confiables del ALB. La regla de ingreso de las instancias permite HTTP sólo desde su grupo de seguridad. Las cabeceras desde un cliente directo no se aceptan, y un prefijo falsificado no sustituye al origen que añade el ALB.
+
+Todas las cuotas Lumilu (sesión, autenticación, fotos y consultas 120/minuto) usan ese cálculo. No se cambia la configuración global de proxies ni el comportamiento de otros productos. `LUMILU_TRUSTED_PROXY_CIDRS` permite adaptar las redes al cambiar de infraestructura; no debe usarse `*`. Las pruebas incluyen IPv6, prefijos falsos, remitentes no confiables, cabeceras inválidas, aislamiento de cuota entre familias y límite de consultas por cliente.

@@ -5,7 +5,7 @@ use App\Http\Controllers\api\v1\Lumilu\AvatarController;
 use App\Http\Middleware\LumiluSession;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('v1/lumilu')->middleware('throttle:120,1,lumilu:')->group(function () {
+Route::prefix('v1/lumilu')->middleware('throttle:lumilu')->group(function () {
     Route::get('health', fn () => response()->json(['status' => 'ok', 'version' => '0.1.0', 'storiesPlayable' => false, 'subscriptionsEnabled' => false]));
     Route::post('session', [AvatarController::class, 'session']);
     Route::post('auth/{action}', AuthController::class)->where('action', 'register|login|refresh|verify|resend|forgot|reset');

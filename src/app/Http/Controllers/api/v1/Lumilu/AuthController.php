@@ -4,6 +4,7 @@ namespace App\Http\Controllers\api\v1\Lumilu;
 
 use App\Http\Requests\Lumilu\AuthRequest;
 use App\Jobs\SendLumiluCode;
+use App\Support\Lumilu\ClientAddress;
 use App\Support\Lumilu\Store;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,7 @@ final class AuthController
 {
     public function __invoke(AuthRequest $request, string $action)
     {
-        Store::reserve('auth:'.$action.':'.$request->ip(), in_array($action, ['login', 'refresh'], true) ? 30 : 5, 3600);
+        Store::reserve('auth:'.$action.':'.ClientAddress::from($request), in_array($action, ['login', 'refresh'], true) ? 30 : 5, 3600);
         $data = $request->validated();
         $email = strtolower(trim($data['email'] ?? ''));
         if ($action === 'refresh') {

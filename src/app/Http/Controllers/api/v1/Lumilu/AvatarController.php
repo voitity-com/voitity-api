@@ -4,6 +4,7 @@ namespace App\Http\Controllers\api\v1\Lumilu;
 
 use App\Http\Requests\Lumilu\AvatarRequest;
 use App\Support\Lumilu\Avatars;
+use App\Support\Lumilu\ClientAddress;
 use App\Support\Lumilu\Store;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,14 +13,14 @@ final class AvatarController
 {
     public function session(Request $request)
     {
-        Store::reserve('session:'.$request->ip(), 10, 3600);
+        Store::reserve('session:'.ClientAddress::from($request), 10, 3600);
 
         return response()->json(['status' => 'guest', 'guestToken' => Store::session('guest', 'guest:'.bin2hex(random_bytes(16)))]);
     }
 
     public function store(AvatarRequest $request, Avatars $avatars)
     {
-        return response()->json($avatars->create($request->attributes->get('lumilu.session'), $request->validated(), $request->ip()));
+        return response()->json($avatars->create($request->attributes->get('lumilu.session'), $request->validated(), ClientAddress::from($request)));
     }
 
     public function show(Request $request, Avatars $avatars, string $id)
