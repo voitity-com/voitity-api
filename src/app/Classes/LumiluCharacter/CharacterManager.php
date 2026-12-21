@@ -3,7 +3,7 @@
 namespace App\Classes\LumiluCharacter;
 
 use App\Classes\LumiluCharacter\Runway\RunwayCharacterClient;
-use App\Classes\VideoAIService\VideoAIManager;
+use App\Classes\VideoAIService\Runway\RunwayVideoAI;
 use Illuminate\Support\Manager;
 
 class CharacterManager extends Manager
@@ -15,6 +15,7 @@ class CharacterManager extends Manager
 
     protected function createRunwayDriver(): CharacterClient
     {
-        return new RunwayCharacterClient($this->container->make(VideoAIManager::class)->driver('runway'), new CharacterPrompt);
+        // A scoped instance reuses BigMelo's Runway credentials without changing its image model.
+        return new RunwayCharacterClient(new RunwayVideoAI(imageModel: config('lumilu.character_image_model')), new CharacterPrompt, config('lumilu.character_image_ratio'));
     }
 }

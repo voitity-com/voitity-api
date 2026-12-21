@@ -19,3 +19,7 @@ La generación se dirige a `queue.workloads.media`, igual que otros trabajos de 
 `CharacterImage` normaliza la salida del proveedor. Un error de transporte al consultar no equivale a un fallo terminal de la tarea pagada. Sólo los fallos documentados `INTERNAL.BAD_OUTPUT.*` permiten un segundo intento, conservando foto, UUID y cuota; la migración aditiva `provider_attempts` impide un tercer intento. Los fallos `SAFETY.*` son terminales y nunca se reintentan. Marcador previo a la llamada evita duplicación por respuestas ambiguas. No se registran fotos, nombres, credenciales ni enlaces privados.
 
 Referencia de clasificación: https://docs.dev.runwayml.com/errors/task-failures/
+
+## Modelo fotográfico propio de Lumilu
+
+Las pruebas con foto ficticia realista reprodujeron fallos internos de Gen-4. Lumilu usa ahora `gpt_image_2` a `1440:1920` mediante una instancia Runway propia configurada con las mismas credenciales del servicio existente. BigMelo conserva su modelo y configuración. El prompt prioriza una ilustración claramente animada con rasgos reconocibles. La resolución está validada contra el contrato real; `1024:1536` no está admitida por este endpoint. No hay cambio de proveedor ni claves en el cliente.

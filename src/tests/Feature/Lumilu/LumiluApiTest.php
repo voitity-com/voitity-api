@@ -130,7 +130,7 @@ final class LumiluApiTest extends TestCase
         $this->assertSame('SUCCEEDED', $job->status);
         Storage::disk('lumilu')->assertMissing($job->photo_key);
         Storage::disk('lumilu')->assertExists($job->image_key);
-        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/text_to_image') && ! str_contains($r['promptText'], 'Luna') && $r['ratio'] === '1080:1440' && str_contains($r['promptText'], '@base_image') && $r['referenceImages'][0]['uri'] === 'https://private.example.test/'.$job->photo_key && str_contains($r['promptText'], 'Identity fidelity is the highest priority'));
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/text_to_image') && ! str_contains($r['promptText'], 'Luna') && $r['ratio'] === '1440:1920' && str_contains($r['promptText'], '@base_image') && $r['referenceImages'][0]['uri'] === 'https://private.example.test/'.$job->photo_key && str_contains($r['promptText'], 'Preserve recognizable skin tone'));
         $this->getJson(self::BASE.'/avatars/'.$id, ['X-Lumilu-Guest' => $token])->assertOk()->assertJsonStructure(['imageUrl']);
     }
 
